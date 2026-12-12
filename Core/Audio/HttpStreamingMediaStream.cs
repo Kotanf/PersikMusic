@@ -1,0 +1,497 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Threading;
+using System.Threading.Tasks;
+using PersikMusic.Core.Networking;
+
+namespace PersikMusic.Core.Audio
+{
+    /// <summary>
+    /// Seekable HTTP-поток для стриминга аудио без записи на диск.
+    /// Блочная буферизация (sliding window) + HTTP Range, упреждающая загрузка нескольких блоков,
+    /// общий реестр загрузок (Read и prefetch не качают один блок дважды), сетевые операции
+    /// выполняются ВНЕ блокировки. Ошибки сети не маскируются под «конец файла».
+    /// Совместим с NAudio StreamMediaFoundationReader.
+    /// </summary>
+    public sealed class HttpStreamingMediaStream : Stream
+    {
+        public const int DefaultChunkSize = 512 * 1024; // 512 КБ на блок
+        private const int MinChunkSize = 64 * 1024;
+        private const int MaxChunksInRam = 40;          // ~20 МБ в оперативной памяти
+        private const int PrefetchAhead = 4;            // блоков вперёд (≈2 МБ) — хватает на Hi-Res FLAC 24/192
+        private const int MaxAttempts = 3;
+        private const int MaxUnseekableBytes = 32 * 1024 * 1024;
+
+        private readonly Func<CancellationToken, Task<string>> _urlProvider;
+        private readonly HttpClient _httpClient;
+        private readonly bool _disposeHttpClient;
+        private readonly int _chunkSize;
+        private readonly byte[]? _fullData; // если сервер не поддерживает Range — весь файл в памяти
+        private readonly object _lock = new();
+        private readonly CancellationTokenSource _cts = new();
+
+        private readonly Dictionary<long, byte[]> _chunkCache = new();
+        private readonly LinkedList<long> _lruChunks = new();
+        private readonly Dictionary<long, Task<byte[]>> _inflight = new();
+
+        private readonly long _length;
+        private long _position;
+        private volatile bool _disposed;
+
+        public AudioFormatInfo FormatInfo { get; }
+        public override bool CanRead => !_disposed;
+        public override bool CanSeek => !_disposed;
+        public override bool CanWrite => false;
+        public override long Length => _length;
+
+        public override long Position
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    ThrowIfDisposed();
+                    return _position;
+                }
+            }
+            set
+            {
+                lock (_lock)
+                {
+                    ThrowIfDisposed();
+                    if (value < 0 || value > _length)
+                        throw new ArgumentOutOfRangeException(nameof(value), "Position out of range.");
+                    _position = value;
+                }
+            }
+        }
+
+        private HttpStreamingMediaStream(
+            Func<CancellationToken, Task<string>> urlProvider,
+            HttpClient httpClient,
+            bool disposeHttpClient,
+            long length,
+            byte[]? initialChunk,
+            byte[]? fullData,
+            AudioFormatInfo formatInfo,
+            int chunkSize)
+        {
+            _urlProvider = urlProvider ?? throw new ArgumentNullException(nameof(urlProvider));
+            _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+            _disposeHttpClient = disposeHttpClient;
+            _chunkSize = chunkSize;
+            _fullData = fullData;
+            _length = fullData?.Length ?? length;
+            FormatInfo = formatInfo;
+
+            if (fullData == null && initialChunk is { Length: > 0 })
+            {
+                _chunkCache[0] = initialChunk;
+                _lruChunks.AddLast(0L);
+            }
+        }
+
+        public static Task<HttpStreamingMediaStream> CreateAsync(
+            Func<string> urlProvider,
+            HttpClient? httpClient = null,
+            int chunkSize = DefaultChunkSize,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(urlProvider);
+            return CreateAsync(_ => Task.FromResult(urlProvider()), httpClient, chunkSize, cancellationToken);
+        }
+
+        public static async Task<HttpStreamingMediaStream> CreateAsync(
+            Func<CancellationToken, Task<string>> urlProvider,
+            HttpClient? httpClient = null,
+            int chunkSize = DefaultChunkSize,
+            CancellationToken cancellationToken = default)
+        {
+            if (urlProvider == null) throw new ArgumentNullException(nameof(urlProvider));
+            chunkSize = Math.Max(chunkSize, MinChunkSize);
+
+            bool disposeClient = false;
+            if (httpClient == null)
+            {
+                httpClient = SecureHttpClientFactory.Create(TimeSpan.FromSeconds(30));
+                disposeClient = true;
+            }
+
+            try
+            {
+                string url = await urlProvider(cancellationToken).ConfigureAwait(false);
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                // Ровно один блок: размер первого блока ДОЛЖЕН совпадать с chunkSize,
+                // иначе Read() принял бы короткий блок за конец файла.
+                req.Headers.Range = new RangeHeaderValue(0, chunkSize - 1);
+
+                using var resp = await httpClient.SendAsync(
+                    req, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+                resp.EnsureSuccessStatusCode();
+
+                int limit = resp.StatusCode == HttpStatusCode.PartialContent ? chunkSize : MaxUnseekableBytes;
+                byte[] data = await ReadLimitedAsync(resp.Content, limit, cancellationToken).ConfigureAwait(false);
+
+                if (resp.StatusCode == HttpStatusCode.PartialContent)
+                {
+                    long total = resp.Content.Headers.ContentRange?.Length ?? 0;
+
+                    if (total <= 0)
+                    {
+                        // Сервер не сообщил общий размер: допустимо только если файл целиком влез в блок.
+                        if (data.Length < chunkSize)
+                            total = data.Length;
+                        else
+                            throw new IOException("Server did not report total content length.");
+                    }
+
+                    var format = AudioFormatDetector.DetectFromBytes(data.AsSpan(0, Math.Min(data.Length, 1 << 20)));
+                    return new HttpStreamingMediaStream(
+                        urlProvider, httpClient, disposeClient, total, data, null, format, chunkSize);
+                }
+
+                // 200 OK: сервер проигнорировал Range и отдал файл целиком — работаем из памяти.
+                var fullFormat = AudioFormatDetector.DetectFromBytes(data.AsSpan(0, Math.Min(data.Length, 1 << 20)));
+                return new HttpStreamingMediaStream(
+                    urlProvider, httpClient, disposeClient, data.Length, null, data, fullFormat, chunkSize);
+            }
+            catch
+            {
+                if (disposeClient)
+                    httpClient.Dispose();
+                throw;
+            }
+        }
+
+        public static HttpStreamingMediaStream Create(
+            string url,
+            HttpClient? httpClient = null,
+            int chunkSize = DefaultChunkSize)
+        {
+            // Task.Run — защита от дедлока на UI-потоке с SynchronizationContext.
+            return Task.Run(() => CreateAsync(() => url, httpClient, chunkSize)).GetAwaiter().GetResult();
+        }
+
+        // ───────────────────────── Чтение ─────────────────────────
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            ValidateBufferArguments(buffer, offset, count);
+            return ReadCore(buffer.AsSpan(offset, count));
+        }
+
+        public override int Read(Span<byte> buffer) => ReadCore(buffer);
+
+        private int ReadCore(Span<byte> dest)
+        {
+            int total = 0;
+            long lastPos = 0;
+
+            while (!dest.IsEmpty)
+            {
+                long pos;
+                lock (_lock)
+                {
+                    ThrowIfDisposed();
+                    pos = _position;
+                }
+
+                if (pos >= _length)
+                    break;
+
+                int n;
+                if (_fullData != null)
+                {
+                    n = (int)Math.Min(dest.Length, _length - pos);
+                    _fullData.AsSpan((int)pos, n).CopyTo(dest);
+                }
+                else
+                {
+                    long idx = pos / _chunkSize;
+                    int off = (int)(pos % _chunkSize);
+
+                    byte[] chunk;
+                    try
+                    {
+                        chunk = GetChunkTask(idx).GetAwaiter().GetResult();
+                    }
+                    catch (OperationCanceledException) when (_disposed)
+                    {
+                        throw new ObjectDisposedException(nameof(HttpStreamingMediaStream));
+                    }
+
+                    if (off >= chunk.Length)
+                        throw new IOException($"Chunk {idx} is shorter than expected.");
+
+                    n = Math.Min(dest.Length, chunk.Length - off);
+                    chunk.AsSpan(off, n).CopyTo(dest);
+                }
+
+                dest = dest[n..];
+                total += n;
+                lastPos = pos + n;
+
+                lock (_lock)
+                {
+                    ThrowIfDisposed();
+                    _position = lastPos;
+                }
+            }
+
+            if (total > 0 && _fullData == null)
+                PrefetchAhead_(lastPos / _chunkSize);
+
+            return total;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            lock (_lock)
+            {
+                ThrowIfDisposed();
+
+                long target = origin switch
+                {
+                    SeekOrigin.Begin => offset,
+                    SeekOrigin.Current => _position + offset,
+                    SeekOrigin.End => _length + offset,
+                    _ => throw new ArgumentOutOfRangeException(nameof(origin))
+                };
+
+                _position = Math.Clamp(target, 0, _length);
+                return _position;
+            }
+        }
+
+        // ───────────────────────── Загрузка блоков ─────────────────────────
+
+        /// <summary>Возвращает блок из кэша, присоединяется к уже идущей загрузке или запускает новую.</summary>
+        private Task<byte[]> GetChunkTask(long idx)
+        {
+            lock (_lock)
+            {
+                ThrowIfDisposed();
+
+                if (_chunkCache.TryGetValue(idx, out var cached))
+                {
+                    TouchLru(idx);
+                    return Task.FromResult(cached);
+                }
+
+                if (_inflight.TryGetValue(idx, out var running))
+                    return running;
+
+                var token = _cts.Token;
+                var task = Task.Run(() => DownloadChunkAsync(idx, token));
+                _inflight[idx] = task;
+                return task;
+            }
+        }
+
+        private async Task<byte[]> DownloadChunkAsync(long idx, CancellationToken ct)
+        {
+            long start = idx * _chunkSize;
+            long end = Math.Min(start + _chunkSize - 1, _length - 1);
+            int expected = (int)(end - start + 1);
+
+            try
+            {
+                Exception? last = null;
+
+                for (int attempt = 0; attempt < MaxAttempts; attempt++)
+                {
+                    ct.ThrowIfCancellationRequested();
+
+                    try
+                    {
+                        // URL запрашивается заново на каждой попытке (presigned-ссылки могут протухнуть).
+                        string url = await _urlProvider(ct).ConfigureAwait(false);
+                        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                        req.Headers.Range = new RangeHeaderValue(start, end);
+
+                        using var resp = await _httpClient.SendAsync(
+                            req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                        resp.EnsureSuccessStatusCode();
+
+                        if (resp.StatusCode != HttpStatusCode.PartialContent)
+                            throw new IOException("Server ignored the Range request.");
+
+                        var range = resp.Content.Headers.ContentRange;
+                        if (range?.From != start || range.To != end || range.Length != _length)
+                            throw new IOException("Server returned an unexpected content range.");
+                        byte[] data = await ReadLimitedAsync(resp.Content, expected, ct).ConfigureAwait(false);
+                        if (data.Length != expected)
+                            throw new IOException($"Short chunk {idx}: got {data.Length}, expected {expected}.");
+
+                        lock (_lock)
+                        {
+                            if (!_disposed)
+                            {
+                                _chunkCache[idx] = data;
+                                TouchLru(idx);
+                                EvictExcessChunks();
+                            }
+                        }
+
+                        return data;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        last = ex;
+                        if (attempt < MaxAttempts - 1)
+                            await Task.Delay(200 * (1 << attempt), ct).ConfigureAwait(false);
+                    }
+                }
+
+                // Раньше здесь возвращался пустой массив => плеер видел «конец файла» и обрывал трек.
+                throw new IOException($"Failed to download chunk {idx} after {MaxAttempts} attempts.", last);
+            }
+            finally
+            {
+                lock (_lock)
+                {
+                    _inflight.Remove(idx);
+                }
+            }
+        }
+
+        private static async Task<byte[]> ReadLimitedAsync(HttpContent content, int maximumBytes, CancellationToken token)
+        {
+            long? contentLength = content.Headers.ContentLength;
+            if (contentLength > maximumBytes)
+                throw new IOException("Audio response exceeds the buffering limit.");
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            await using var stream = await content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+            if (contentLength is >= 0)
+            {
+                var result = new byte[(int)contentLength.Value];
+                await stream.ReadExactlyAsync(result, timeout.Token).ConfigureAwait(false);
+                return result;
+            }
+
+            byte[] rented = System.Buffers.ArrayPool<byte>.Shared.Rent(64 * 1024);
+            try
+            {
+                using var buffer = new MemoryStream();
+                while (true)
+                {
+                    int count = await stream.ReadAsync(rented.AsMemory(), timeout.Token).ConfigureAwait(false);
+                    if (count == 0)
+                        return buffer.ToArray();
+                    if (buffer.Length + count > maximumBytes)
+                        throw new IOException("Audio response exceeds the buffering limit.");
+                    buffer.Write(rented, 0, count);
+                }
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<byte>.Shared.Return(rented);
+            }
+        }
+
+        internal void CancelPendingReads()
+        {
+            if (!_disposed)
+                _cts.Cancel();
+        }
+
+        private void PrefetchAhead_(long currentChunk)
+        {
+            if (_disposed) return;
+
+            long lastChunk = (_length - 1) / _chunkSize;
+            long to = Math.Min(currentChunk + PrefetchAhead, lastChunk);
+
+            for (long i = currentChunk + 1; i <= to; i++)
+            {
+                try
+                {
+                    var t = GetChunkTask(i);
+                    // Ошибки предзагрузки не критичны: Read() запросит блок сам и увидит реальную ошибку.
+                    _ = t.ContinueWith(static x => { _ = x.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+                }
+                catch (ObjectDisposedException)
+                {
+                    return;
+                }
+            }
+        }
+
+        // Вызывать только под _lock.
+        private void TouchLru(long chunkIndex)
+        {
+            _lruChunks.Remove(chunkIndex);
+            _lruChunks.AddLast(chunkIndex);
+        }
+
+        // Вызывать только под _lock.
+        private void EvictExcessChunks()
+        {
+            long current = _position / _chunkSize;
+
+            while (_chunkCache.Count > MaxChunksInRam)
+            {
+                var node = _lruChunks.First;
+                while (node != null && node.Value >= current && node.Value <= current + PrefetchAhead)
+                    node = node.Next;
+
+                if (node == null)
+                    break;
+
+                _chunkCache.Remove(node.Value);
+                _lruChunks.Remove(node);
+            }
+        }
+
+        private void ThrowIfDisposed()
+        {
+            if (_disposed)
+                throw new ObjectDisposedException(nameof(HttpStreamingMediaStream));
+        }
+
+        public override void Flush() { }
+
+        public override void SetLength(long value)
+            => throw new NotSupportedException("HttpStreamingMediaStream is read-only.");
+
+        public override void Write(byte[] buffer, int offset, int count)
+            => throw new NotSupportedException("HttpStreamingMediaStream is read-only.");
+
+        protected override void Dispose(bool disposing)
+        {
+            if (!_disposed)
+            {
+                lock (_lock)
+                {
+                    _disposed = true;
+                }
+
+                if (disposing)
+                {
+                    try { _cts.Cancel(); } catch { }
+
+                    lock (_lock)
+                    {
+                        _chunkCache.Clear();
+                        _lruChunks.Clear();
+                        _inflight.Clear();
+                    }
+
+                    if (_disposeHttpClient)
+                        _httpClient.Dispose();
+                }
+            }
+            base.Dispose(disposing);
+        }
+    }
+}

@@ -1,0 +1,5 @@
+* text=auto eol=lf
+
+*.jpg binary
+*.webp binary
+*.sf2 binary

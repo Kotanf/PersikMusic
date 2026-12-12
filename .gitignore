@@ -1,0 +1,15 @@
+.vs/
+**/bin/
+**/obj/
+*.user
+*.suo
+*.nupkg
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+**/appsettings.Local.json
+**/appsettings.Production.json
+artifacts/
+Assets/metal.sf2

@@ -1,0 +1,441 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media.Imaging;
+using PersikMusic.Core;
+using PersikMusic.Core.Audio;
+using PersikMusic.Core.Networking;
+using PersikMusic.Models;
+using PersikMusic.Services;
+
+namespace PersikMusic.WinUI3;
+
+public sealed partial class MainWindow : Window
+{
+    private readonly AppSettings _settings = AppSettingsService.Load();
+    private readonly BackendApiClient _profiles = BackendApiClient.Instance;
+    private readonly AiPlaylistService _recommendations = new();
+    private readonly WindowsSmtcService _mediaControls = new();
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly CancellationTokenSource _lifetime = new();
+    private PersikMusicService? _audio;
+    private TeamCloudClient? _teamCloud;
+    private User? _user;
+    private CancellationTokenSource? _playRequest;
+    private List<SongItem> _queue = [];
+    private SongItem? _current;
+    private SongItem? _pending;
+    private bool _ready;
+    private bool _closed;
+    private bool _updatingProgress;
+    private bool _lastPlaying;
+    private int _timelineTick;
+    private readonly IReadOnlyList<string> _launchFiles;
+
+    public MainWindow(IReadOnlyList<string>? launchFiles = null)
+    {
+        _launchFiles = launchFiles ?? [];
+        InitializeComponent();
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(WindowTitleBar);
+
+        _settings.LocalTrackPaths ??= [];
+        _settings.GuestFavorites ??= [];
+        _settings.RecentTrackIds ??= [];
+        _settings.ResumePositions ??= new(StringComparer.OrdinalIgnoreCase);
+        VolumeSlider.Value = float.IsFinite(_settings.DefaultVolume)
+            ? Math.Clamp(_settings.DefaultVolume, 0, 1) * 100
+            : 70;
+        ShuffleButton.IsChecked = _settings.Shuffle;
+        RepeatButton.IsChecked = _settings.RepeatOne;
+        MediaKeysToggle.IsOn = _settings.EnableSmtc;
+        ExclusiveToggle.IsOn = _settings.ExclusiveAudioMode;
+        ThemePicker.SelectedItem = ThemePicker.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(item => Equals(item.Tag, _settings.Theme)) ?? ThemePicker.Items[0];
+        PresetPicker.SelectedItem = PresetPicker.Items.OfType<ComboBoxItem>()
+            .FirstOrDefault(item => Equals(item.Tag, _settings.DspPreset)) ?? PresetPicker.Items[0];
+        Closed += OnClosed;
+        Root.Loaded += StartAsync;
+        _searchDelay.Tick += (_, _) =>
+        {
+            _searchDelay.Stop();
+            UpdateTrackList();
+        };
+        _timer.Tick += (_, _) =>
+        {
+            SamplePlayback();
+            if (_pending != null || _audio?.IsPlaying() == true || _lastPlaying)
+                UpdatePlayer();
+        };
+        _ready = true;
+        ApplyTheme();
+        Navigation.SelectedItem = HomeItem;
+        UpdatePlayer();
+    }
+
+    private async void StartAsync(object sender, RoutedEventArgs args)
+    {
+        Root.Loaded -= StartAsync;
+        foreach (string path in _settings.LocalTrackPaths)
+            AddLocalFile(path);
+        UpdateFolders();
+
+        _profiles.SetAccessToken(SessionService.LoadSession()?.AccessToken);
+        _user = await _profiles.GetCurrentUserAsync();
+        await RefreshProfileAsync();
+        UpdateTrackList();
+
+        try
+        {
+            _audio = new PersikMusicService();
+            _audio.TrackEnded += OnTrackEnded;
+            _audio.PlaybackError += OnPlaybackError;
+            _audio.SetVolume((float)(VolumeSlider.Value / 100));
+            _audio.SetOutputDevice(_settings.AudioDeviceId, _settings.ExclusiveAudioMode);
+            _audio.ApplyDspPreset(_settings.DspPreset);
+            ConnectMediaControls();
+            _timer.Start();
+        }
+        catch (Exception ex)
+        {
+            ShowError("Не удалось инициализировать аудиодвижок.", ex);
+        }
+
+        try
+        {
+            _teamCloud = TeamCloudClient.FromEnvironment();
+            CloudAccountButton.Visibility = ShowWhen(_teamCloud != null);
+        }
+        catch (InvalidOperationException ex)
+        {
+            ShowNotice(ex.Message, InfoBarSeverity.Error);
+        }
+
+        if (_launchFiles.Count > 0)
+        {
+            var launchTracks = new List<SongItem>();
+            foreach (string path in _launchFiles)
+            {
+                if (Path.IsPathFullyQualified(path))
+                {
+                    AddLocalFile(path);
+                    var track = _localTracks.Find(item => IdComparer.Equals(item.Id, new Uri(path).AbsoluteUri));
+                    if (track != null)
+                        launchTracks.Add(track);
+                }
+            }
+            if (launchTracks.Count > 0)
+            {
+                UpdateFolders();
+                Navigation.SelectedItem = LibraryItem;
+                await PlayAsync(launchTracks[0], launchTracks, restorePosition: true);
+                if (_closed) return;
+            }
+        }
+        var devices = await Task.Run(() => WindowsAudioDeviceManager.GetOutputDevices(probeExclusive: false));
+        if (_closed)
+            return;
+
+        _loadingDevices = true;
+        DevicePicker.ItemsSource = devices;
+        DevicePicker.SelectedItem = devices.FirstOrDefault(device => device.Id == _settings.AudioDeviceId)
+            ?? devices.FirstOrDefault(device => device.IsDefault);
+        _loadingDevices = false;
+
+        if (_audio != null && _teamCloud == null && !string.IsNullOrWhiteSpace(AppSecrets.S3Endpoint))
+            await LoadCloudAsync();
+    }
+
+    private async Task PlayAsync(SongItem track, IReadOnlyList<SongItem>? queue = null, bool restorePosition = false)
+    {
+        if (_audio is not { } audio || _closed)
+            return;
+
+        SavePosition();
+        SamplePlayback();
+        _playRequest?.Cancel();
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _playRequest = request;
+        var token = request.Token;
+        _pending = track;
+        UpdatePlayer();
+
+        try
+        {
+            if (_localPaths.TryGetValue(track.Id, out string? path))
+                await Task.Run(() => audio.PlayFileAsync(path, token), token);
+            else if (_teamCloud is { } cloud)
+                await Task.Run(() => audio.PlayAuthorizedStreamAsync(track.CloudPath, cloud.StreamUrlProvider(track.CloudPath), token), token);
+            else
+                await Task.Run(() => audio.PlayStream(track.CloudPath, token), token);
+
+            if (token.IsCancellationRequested)
+                return;
+
+            _current = track;
+            ResetPlaybackSample();
+            if (queue != null)
+                _queue = [.. queue];
+
+            if (restorePosition && _settings.RememberPosition &&
+                _settings.ResumePositions.TryGetValue(track.Id, out double seconds) &&
+                seconds > 0 && seconds < audio.TotalTime.TotalSeconds - 2)
+                audio.Seek(seconds * 100 / audio.TotalTime.TotalSeconds);
+
+            _settings.RecentTrackIds = _settings.RecentTrackIds.Prepend(track.Id)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToList();
+            AppSettingsService.Save(_settings);
+            if (_page == "home")
+                UpdateHome();
+            Cover.Source = Uri.TryCreate(track.CoverUrl, UriKind.Absolute, out var coverUri) &&
+                coverUri.Scheme == Uri.UriSchemeHttps ? new BitmapImage(coverUri) : null;
+            _mediaControls.UpdateMetadata(track.Title, track.Artist);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (UnauthorizedAccessException ex)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                _current = null;
+                ShowNotice(ex.Message, InfoBarSeverity.Warning);
+                UpdateCloudAccount();
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!token.IsCancellationRequested)
+            {
+                _current = null;
+                Cover.Source = null;
+                ShowError("Не удалось воспроизвести трек.", ex);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_playRequest, request))
+            {
+                _playRequest = null;
+                _pending = null;
+                if (!_closed)
+                    UpdatePlayer();
+            }
+        }
+    }
+
+    private async Task MoveAsync(int step, bool ended = false)
+    {
+        var anchor = _pending ?? _current;
+        if (_closed || anchor == null || _queue.Count == 0)
+            return;
+
+        if (ended)
+            _settings.ResumePositions.Remove(anchor.Id);
+
+        if (ended && _settings.RepeatOne)
+        {
+            await PlayAsync(anchor);
+            return;
+        }
+
+        int index = _queue.FindIndex(track => IdComparer.Equals(track.Id, anchor.Id));
+        int next = index + step;
+        if (step > 0 && _settings.Shuffle && _queue.Count > 1 && index >= 0)
+            next = (index + Random.Shared.Next(1, _queue.Count)) % _queue.Count;
+
+        if (ended && next >= _queue.Count)
+        {
+            UpdatePlayer();
+            return;
+        }
+
+        await PlayAsync(_queue[(next + _queue.Count) % _queue.Count]);
+    }
+
+    private async Task StartOrResumeAsync()
+    {
+        if (_pending != null || _audio == null)
+            return;
+
+        if (_current != null && _audio.HasAudioLoaded() && _audio.CurrentTime < _audio.TotalTime)
+            _audio.Resume();
+        else if (_current != null)
+            await PlayAsync(_current);
+        else
+        {
+            var available = _visibleTracks.Count > 0 ? _visibleTracks : Catalog.ToList();
+            if (available.FirstOrDefault() is { } first)
+                await PlayAsync(first, available, restorePosition: true);
+        }
+        UpdatePlayer();
+    }
+
+    private async void PlayClicked(object sender, RoutedEventArgs args)
+    {
+        if (_audio?.IsPlaying() == true)
+        {
+            _audio.Pause();
+            SavePosition();
+            SamplePlayback();
+            UpdatePlayer();
+        }
+        else
+            await StartOrResumeAsync();
+    }
+
+    private async void PreviousClicked(object sender, RoutedEventArgs args) => await MoveAsync(-1);
+    private async void NextClicked(object sender, RoutedEventArgs args) => await MoveAsync(1);
+
+    private void OnTrackEnded(object? sender, EventArgs args)
+    {
+        var ended = _current;
+        DispatcherQueue.TryEnqueue(async () =>
+        {
+            if (!_closed && _pending == null && ReferenceEquals(ended, _current) && _audio?.IsPlaying() == false)
+                await MoveAsync(1, ended: true);
+        });
+    }
+
+    private void OnPlaybackError(object? sender, Exception ex) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (!_closed && _pending == null && _current != null)
+            ShowError("Ошибка аудиодвижка.", ex);
+    });
+
+    private void ConnectMediaControls()
+    {
+        _mediaControls.PlayRequested += async () => await StartOrResumeAsync();
+        _mediaControls.PauseRequested += () => { if (!_closed) { _audio?.Pause(); UpdatePlayer(); } };
+        _mediaControls.StopRequested += async () =>
+        {
+            if (_closed || _audio is not { } audio)
+                return;
+            SavePosition();
+            SamplePlayback();
+            _playRequest?.Cancel();
+            await Task.Run(audio.Stop);
+            if (!_closed)
+                UpdatePlayer();
+        };
+        _mediaControls.NextRequested += async () => await MoveAsync(1);
+        _mediaControls.PreviousRequested += async () => await MoveAsync(-1);
+        _mediaControls.SeekRequested += position =>
+        {
+            if (!_closed && _audio is { } audio && audio.TotalTime > TimeSpan.Zero)
+                audio.Seek(position.TotalSeconds * 100 / audio.TotalTime.TotalSeconds);
+        };
+
+        if (_settings.EnableSmtc)
+            EnableMediaControls();
+    }
+
+    private void EnableMediaControls()
+    {
+        _mediaControls.Initialize(WinRT.Interop.WindowNative.GetWindowHandle(this),
+            action => DispatcherQueue.TryEnqueue(() => { if (!_closed) action(); }));
+        if (_current is { } track)
+            _mediaControls.UpdateMetadata(track.Title, track.Artist);
+    }
+
+    private void UpdatePlayer()
+    {
+        var track = _pending ?? _current;
+        bool playing = _pending == null && _audio?.IsPlaying() == true;
+        TimeSpan position = _pending == null ? _audio?.CurrentTime ?? TimeSpan.Zero : TimeSpan.Zero;
+        TimeSpan duration = _pending == null ? _audio?.TotalTime ?? TimeSpan.Zero : TimeSpan.Zero;
+        NowTitle.Text = track?.Title ?? "Выберите трек";
+        NowArtist.Text = track?.Artist ?? string.Empty;
+        PlayerLabel.Text = _pending != null ? $"Загрузка · {track?.Title}" : track?.Title ?? "Ничего не играет";
+        Format.Text = track != null && _pending == null ? _audio?.StreamQualityBadge ?? string.Empty : string.Empty;
+        if (playing != _lastPlaying)
+        {
+            _lastPlaying = playing;
+            PlayIcon.Symbol = playing ? Symbol.Pause : Symbol.Play;
+            string playLabel = playing ? "Приостановить" : "Воспроизвести";
+            AutomationProperties.SetName(PlayButton, playLabel);
+            ToolTipService.SetToolTip(PlayButton, playLabel);
+        }
+        PlayButton.IsEnabled = _pending == null && (_current != null || Catalog.Any());
+        SeekSlider.IsEnabled = duration > TimeSpan.Zero;
+        _updatingProgress = true;
+        SeekSlider.Value = duration > TimeSpan.Zero ? Math.Clamp(position.TotalSeconds * 100 / duration.TotalSeconds, 0, 100) : 0;
+        _updatingProgress = false;
+        Elapsed.Text = FormatTime(position);
+        Duration.Text = FormatTime(duration);
+        if (duration > TimeSpan.Zero && position < duration)
+            _mediaControls.SetPlaybackStatus(playing);
+        else
+            _mediaControls.SetStopped();
+        if (++_timelineTick % 2 == 0)
+            _mediaControls.UpdateTimeline(position, duration);
+    }
+
+    private static string FormatTime(TimeSpan value) =>
+        value.TotalHours >= 1 ? value.ToString(@"h\:mm\:ss") : value.ToString(@"m\:ss");
+
+    private void SeekChanged(object sender, RangeBaseValueChangedEventArgs args)
+    {
+        if (_ready && !_updatingProgress && _pending == null)
+        {
+            _audio?.Seek(args.NewValue);
+            if (!_lastPlaying)
+                UpdatePlayer();
+        }
+    }
+
+    private void VolumeChanged(object sender, RangeBaseValueChangedEventArgs args)
+    {
+        if (!_ready)
+            return;
+
+        _settings.DefaultVolume = (float)(args.NewValue / 100);
+        _audio?.SetVolume(_settings.DefaultVolume);
+    }
+
+    private void ModeChanged(object sender, RoutedEventArgs args)
+    {
+        _settings.Shuffle = ShuffleButton.IsChecked == true;
+        _settings.RepeatOne = RepeatButton.IsChecked == true;
+        AppSettingsService.Save(_settings);
+    }
+
+    private void SavePosition()
+    {
+        if (!_settings.RememberPosition || _current == null || _pending != null || _audio?.HasAudioLoaded() != true)
+            return;
+
+        double position = _audio.CurrentTime.TotalSeconds;
+        if (position > 1 && position < _audio.TotalTime.TotalSeconds - 2)
+            _settings.ResumePositions[_current.Id] = position;
+        else
+            _settings.ResumePositions.Remove(_current.Id);
+    }
+
+    private void ShowError(string message, Exception ex)
+    {
+        System.Diagnostics.Trace.TraceError(ex.ToString());
+        ShowNotice(message, InfoBarSeverity.Error);
+    }
+
+    private void ShowNotice(string message, InfoBarSeverity severity = InfoBarSeverity.Informational)
+    {
+        Notice.Severity = severity;
+        Notice.Message = message;
+        Notice.IsOpen = true;
+    }
+
+    private void OnClosed(object sender, WindowEventArgs args)
+    {
+        _closed = true;
+        _timer.Stop();
+        _searchDelay.Stop();
+        SamplePlayback();
+        _listening.Save();
+        SavePosition();
+        AppSettingsService.Save(_settings);
+        _lifetime.Cancel();
+        _mediaControls.Dispose();
+        _audio?.Dispose();
+        _lifetime.Dispose();
+    }
+}

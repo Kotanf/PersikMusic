@@ -1,0 +1,1965 @@
+<ui:FluentWindow x:Name="RootWindow" x:Class="PersikMusic.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Groove Music"
+        Width="1320" Height="860"
+        MinWidth="1020" MinHeight="680"
+        ExtendsContentIntoTitleBar="True"
+        WindowCornerPreference="Round"
+        WindowBackdropType="Mica"
+        WindowStartupLocation="CenterScreen"
+        Background="#121316"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        RenderOptions.BitmapScalingMode="HighQuality"
+        RenderOptions.ClearTypeHint="Enabled"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        FontFamily="Segoe UI Variable, Segoe UI"
+        PreviewKeyDown="RootWindow_PreviewKeyDown">
+
+    <Window.TaskbarItemInfo>
+        <TaskbarItemInfo x:Name="AppTaskbarInfo">
+            <TaskbarItemInfo.ThumbButtonInfos>
+                <ThumbButtonInfo x:Name="TaskbarPrevBtn" Description="Предыдущий трек" Click="TaskbarPrev_Click"/>
+                <ThumbButtonInfo x:Name="TaskbarPlayBtn" Description="Воспроизведение" Click="TaskbarPlay_Click"/>
+                <ThumbButtonInfo x:Name="TaskbarNextBtn" Description="Следующий трек" Click="TaskbarNext_Click"/>
+            </TaskbarItemInfo.ThumbButtonInfos>
+        </TaskbarItemInfo>
+    </Window.TaskbarItemInfo>
+
+    <Window.Resources>
+        <!-- ══ ВЫСОКОЕ КАЧЕСТВО РЕНДЕРИНГА ИЗОБРАЖЕНИЙ БЕЗ МЫЛА ══ -->
+        <Style TargetType="{x:Type Image}">
+            <Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality"/>
+        </Style>
+
+        <!-- ══ ЦВЕТОВЫЕ ТОКЕНЫ WINUI 3 / FLUENT 2 DESIGN SYSTEM ══ -->
+        <SolidColorBrush x:Key="GrooveAccentBrush" Color="#0086F0"/>
+        <SolidColorBrush x:Key="GrooveAccentHoverBrush" Color="#2997FF"/>
+        <SolidColorBrush x:Key="GrooveAccentPressedBrush" Color="#006BC2"/>
+
+        <SolidColorBrush x:Key="CardBackgroundBrush" Color="#27272B"/>
+        <SolidColorBrush x:Key="CardHoverBrush" Color="#303036"/>
+        <SolidColorBrush x:Key="CardBorderBrush" Color="#1FFFFFFF"/>
+        <SolidColorBrush x:Key="TileBackgroundBrush" Color="#252528"/>
+        <SolidColorBrush x:Key="TileHoverBrush" Color="#2E2E33"/>
+
+        <!-- ══ КНОПКИ САЙДБАРА WINUI 3 NAVIGATIONVIEW ══ -->
+        <Style x:Key="SidebarItem" TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+            <Setter Property="Appearance" Value="Transparent"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="Margin" Value="4,1"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="FontWeight" Value="Normal"/>
+            <Setter Property="Foreground" Value="#E0E2EC"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ui:Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Rectangle x:Name="AccentIndicator" Width="3" Height="16" RadiusX="1.5" RadiusY="1.5"
+                                           Fill="{StaticResource GrooveAccentBrush}"
+                                           HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed" Margin="-6,0,0,0"/>
+                                <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#0DFFFFFF"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#08FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SidebarItemSelected" TargetType="ui:Button" BasedOn="{StaticResource SidebarItem}">
+            <Setter Property="Background" Value="#14FFFFFF"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ui:Button">
+                        <Border x:Name="Bg" Background="#14FFFFFF" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Rectangle Width="3" Height="16" RadiusX="1.5" RadiusY="1.5"
+                                           Fill="{StaticResource GrooveAccentBrush}"
+                                           HorizontalAlignment="Left" VerticalAlignment="Center" Margin="-6,0,0,0"/>
+                                <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SidebarSubItem" TargetType="ui:Button" BasedOn="{StaticResource SidebarItem}">
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="Margin" Value="6,1,4,1"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="#A8ACB8"/>
+        </Style>
+
+        <!-- ══ GROOVE PIVOT TAB BUTTON STYLE ══ -->
+        <Style x:Key="GroovePivotTab" TargetType="ui:Button">
+            <Setter Property="Appearance" Value="Transparent"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="0,4,0,8"/>
+            <Setter Property="Margin" Value="0,0,28,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ui:Button">
+                        <Grid>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ══ EXPANDER ДЛЯ САЙДБАРА ══ -->
+        <Style x:Key="SidebarFolderExpander" TargetType="Expander">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="#A8ACB8"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,2,0,2"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <Border Background="{TemplateBinding Background}" BorderThickness="0">
+                            <StackPanel>
+                                <ToggleButton x:Name="HeaderSite"
+                                              IsChecked="{Binding Path=IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                              Cursor="Hand"
+                                              Height="36"
+                                              Margin="2,1"
+                                              Padding="8,0">
+                                    <ToggleButton.Template>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Border x:Name="Border" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <ContentPresenter Grid.Column="0" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                                    <ui:SymbolIcon x:Name="Arrow" Grid.Column="1" Symbol="ChevronRight24" FontSize="11"
+                                                                   Foreground="#888E9D" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                                </Grid>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Border" Property="Background" Value="#14FFFFFF"/>
+                                                </Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="Arrow" Property="Symbol" Value="ChevronDown24"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </ToggleButton.Template>
+                                    <ContentPresenter ContentSource="Header"/>
+                                </ToggleButton>
+                                <ContentPresenter x:Name="ExpandSite" Visibility="Collapsed" Margin="0,1,0,3"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="ExpandSite" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ══ КРУГЛАЯ КНОПКА ВОСПРОИЗВЕДЕНИЯ WINUI 3 ══ -->
+        <Style x:Key="SpotifyPlayCircleButton" TargetType="ui:Button">
+            <Setter Property="Width" Value="44"/>
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="Background" Value="{StaticResource GrooveAccentBrush}"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Content" Value="▶"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ui:Button">
+                        <Grid x:Name="BtnGrid" RenderTransformOrigin="0.5,0.5">
+                            <Grid.RenderTransform>
+                                <ScaleTransform ScaleX="1.0" ScaleY="1.0"/>
+                            </Grid.RenderTransform>
+                            <Ellipse x:Name="Circle" Fill="{TemplateBinding Background}">
+                                <Ellipse.Effect>
+                                    <DropShadowEffect x:Name="CircleShadow" BlurRadius="10" Direction="270" ShadowDepth="2" Opacity="0.4" Color="#000000"/>
+                                </Ellipse.Effect>
+                            </Ellipse>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Circle" Property="Fill" Value="{StaticResource GrooveAccentHoverBrush}"/>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="BtnGrid" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleX)" To="1.06" Duration="0:0:0.12"/>
+                                            <DoubleAnimation Storyboard.TargetName="BtnGrid" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleY)" To="1.06" Duration="0:0:0.12"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="BtnGrid" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleX)" To="1.0" Duration="0:0:0.12"/>
+                                            <DoubleAnimation Storyboard.TargetName="BtnGrid" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleY)" To="1.0" Duration="0:0:0.12"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Circle" Property="Fill" Value="{StaticResource GrooveAccentPressedBrush}"/>
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="BtnGrid" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleX)" To="0.94" Duration="0:0:0.08"/>
+                                            <DoubleAnimation Storyboard.TargetName="BtnGrid" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleY)" To="0.94" Duration="0:0:0.08"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="BtnGrid" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleX)" To="1.0" Duration="0:0:0.08"/>
+                                            <DoubleAnimation Storyboard.TargetName="BtnGrid" Storyboard.TargetProperty="RenderTransform.(ScaleTransform.ScaleY)" To="1.0" Duration="0:0:0.08"/>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ══ СЛАЙДЕР WINUI 3 С АКЦЕНТОМ GROOVE ══ -->
+        <Style x:Key="FluentPlayerSlider" TargetType="Slider">
+            <Setter Property="Stylus.IsPressAndHoldEnabled" Value="false"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource GrooveAccentBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid VerticalAlignment="Center">
+                            <Track x:Name="PART_Track">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="{x:Static Slider.DecreaseLarge}">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate>
+                                                <Border Height="4" Background="{TemplateBinding Foreground}" CornerRadius="2"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate>
+                                                <Border Height="4" Background="#282B37" CornerRadius="2"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb x:Name="Thumb" Cursor="Hand">
+                                        <Thumb.Template>
+                                            <ControlTemplate>
+                                                <Ellipse x:Name="ThumbCircle" Width="12" Height="12" Fill="#FFFFFF">
+                                                    <Ellipse.Effect>
+                                                        <DropShadowEffect BlurRadius="6" ShadowDepth="1" Opacity="0.4" Color="#000000"/>
+                                                    </Ellipse.Effect>
+                                                </Ellipse>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ThumbCircle" Property="Width" Value="14"/>
+                                                        <Setter TargetName="ThumbCircle" Property="Height" Value="14"/>
+                                                        <Setter TargetName="ThumbCircle" Property="Fill" Value="{StaticResource GrooveAccentHoverBrush}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ══ СТРОКА ТРЕКА В СПИСКЕ WINUI 3 LISTVIEWITEM ══ -->
+        <Style x:Key="SpotifyTrackListItem" TargetType="ListBoxItem">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Margin" Value="0,0,0,1"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="RowBorder" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowBorder" Property="Background" Value="#0EFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="RowBorder" Property="Background" Value="#18FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ══ КАРТОЧКА НА ПОЛКАХ (WINUI 3 CARD) С ПЛАВНОЙ АНИМАЦИЕЙ ══ -->
+        <Style x:Key="ShelfCardBorder" TargetType="Border">
+            <Setter Property="Width" Value="168"/>
+            <Setter Property="Margin" Value="0,0,14,14"/>
+            <Setter Property="Background" Value="{StaticResource CardBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+            <Setter Property="RenderTransform">
+                <Setter.Value>
+                    <TransformGroup>
+                        <ScaleTransform ScaleX="1.0" ScaleY="1.0"/>
+                        <TranslateTransform Y="0"/>
+                    </TransformGroup>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource CardHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="#33FFFFFF"/>
+                    <Trigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="RenderTransform.Children[0].ScaleX" To="1.025" Duration="0:0:0.18">
+                                    <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                                <DoubleAnimation Storyboard.TargetProperty="RenderTransform.Children[0].ScaleY" To="1.025" Duration="0:0:0.18">
+                                    <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                                <DoubleAnimation Storyboard.TargetProperty="RenderTransform.Children[1].Y" To="-3" Duration="0:0:0.18">
+                                    <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.EnterActions>
+                    <Trigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="RenderTransform.Children[0].ScaleX" To="1.0" Duration="0:0:0.18">
+                                    <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                                <DoubleAnimation Storyboard.TargetProperty="RenderTransform.Children[0].ScaleY" To="1.0" Duration="0:0:0.18">
+                                    <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                                <DoubleAnimation Storyboard.TargetProperty="RenderTransform.Children[1].Y" To="0" Duration="0:0:0.18">
+                                    <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.ExitActions>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- ══ БЫСТРАЯ ПЛИТКА (WINUI 3 TILE) C ПЛАВНЫМ ПОДЪЁМОМ ══ -->
+        <Style x:Key="QuickAccessTileBorder" TargetType="Border">
+            <Setter Property="Height" Value="56"/>
+            <Setter Property="Background" Value="{StaticResource TileBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource CardBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="ClipToBounds" Value="True"/>
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+            <Setter Property="RenderTransform">
+                <Setter.Value>
+                    <TranslateTransform Y="0"/>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource TileHoverBrush}"/>
+                    <Setter Property="BorderBrush" Value="#33FFFFFF"/>
+                    <Trigger.EnterActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="RenderTransform.Y" To="-2" Duration="0:0:0.15">
+                                    <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.EnterActions>
+                    <Trigger.ExitActions>
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="RenderTransform.Y" To="0" Duration="0:0:0.15">
+                                    <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </Trigger.ExitActions>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+    </Window.Resources>
+
+    <Grid Background="#202020">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition x:Name="MainContentRow" Height="*"/>
+            <RowDefinition Height="80"/>
+        </Grid.RowDefinitions>
+
+        <!-- ══════════════════════════════════════════════════════════════════════
+             TITLE BAR: ИКОНКА, НАЗВАНИЕ, ПОИСК, ПРОФИЛЬ, КНОПКИ ОКНА
+        ══════════════════════════════════════════════════════════════════════ -->
+        <ui:TitleBar x:Name="AppTitleBar"
+                     Grid.Row="0"
+                     Title="Groove Music"
+                     ShowMaximize="True"
+                     ShowMinimize="True"
+                     ShowClose="True"
+                     CanMaximize="True"
+                     Height="42"
+                     MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+            <ui:TitleBar.Icon>
+                <ui:SymbolIcon Symbol="MusicNote224" FontSize="18" Foreground="{StaticResource GrooveAccentBrush}"/>
+            </ui:TitleBar.Icon>
+
+            <ui:TitleBar.CenterContent>
+                <!-- Поле поиска в музыке по центру заголовка -->
+                <ui:TextBox x:Name="SearchBox"
+                            Width="360"
+                            Height="32"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            PlaceholderText="Поиск в музыке..."
+                            Icon="{ui:SymbolIcon Search24}"
+                            TextChanged="SearchBox_TextChanged"/>
+            </ui:TitleBar.CenterContent>
+
+            <ui:TitleBar.TrailingContent>
+                <!-- Кнопка аккаунта пользователя -->
+                <ui:Button x:Name="AccountBtn"
+                           Width="160"
+                           Height="32"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
+                           Margin="0,0,12,0"
+                           Padding="6,0"
+                           Click="Account_Click"
+                           Appearance="Secondary"
+                           ToolTip="Профиль">
+                    <Grid x:Name="TitleBarAccountGrid" Width="144">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="26"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="16"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Width="26" Height="26" CornerRadius="13"
+                                Background="{StaticResource GrooveAccentBrush}">
+                            <TextBlock x:Name="AccountInitialText" Text="P"
+                                       FontSize="11.5" FontWeight="Bold"
+                                       Foreground="#FFFFFF"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"/>
+                        </Border>
+                        <TextBlock x:Name="AccountNameText" Grid.Column="1" Text="Hi-Fi Guest"
+                                   Margin="8,0,4,0" VerticalAlignment="Center"
+                                   FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <ui:SymbolIcon Grid.Column="2" Symbol="ChevronDown24" FontSize="10"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       Foreground="#888E9D"/>
+                    </Grid>
+                </ui:Button>
+            </ui:TitleBar.TrailingContent>
+        </ui:TitleBar>
+
+        <!-- ══════════════════════════════════════════════════════════════════════
+             ОСНОВНАЯ ОБЛАСТЬ: SPLITVIEW САЙДБАР + КОНТЕНТ + DRAWER
+        ══════════════════════════════════════════════════════════════════════ -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="SidebarColumn" Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition x:Name="RightDrawerColumn" Width="0"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ══════════════════════════════════════════════════════════════════
+                 GROOVE MUSIC SIDEBAR (КОЛЛАПСИРУЕМЫЙ В 52PX С ПЛАВНОЙ АНИМАЦИЕЙ)
+            ══════════════════════════════════════════════════════════════════ -->
+            <Border x:Name="SidebarBorder" Grid.Column="0" Width="240" Background="#1F1F1F" BorderBrush="#1FFFFFFF" BorderThickness="0,0,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Верхний блок навигации -->
+                    <StackPanel Grid.Row="0" Margin="4,4,4,4">
+                        <!-- Кнопка ☰ (Гамбургер) -->
+                        <ui:Button x:Name="HamburgerBtn"
+                                   Appearance="Transparent"
+                                   Height="40"
+                                   HorizontalAlignment="Stretch"
+                                   HorizontalContentAlignment="Left"
+                                   Padding="11,0"
+                                   Margin="2,1"
+                                   ToolTip="Свернуть / Развернуть меню (☰)"
+                                   Click="Hamburger_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Navigation24" FontSize="18" Foreground="#D6D8E0"/>
+                                <TextBlock x:Name="SidebarHeaderTitle" Text="Меню" Margin="13,0,0,0" FontSize="13.5" FontWeight="SemiBold" Foreground="#888E9D"/>
+                            </StackPanel>
+                        </ui:Button>
+
+                        <!-- 🏠 Главная -->
+                        <ui:Button x:Name="NavHome" Tag="HOME" ToolTip="Главная"
+                                   Style="{StaticResource SidebarItemSelected}" Click="NavHome_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Home24" FontSize="18" Foreground="{StaticResource GrooveAccentBrush}"/>
+                                <TextBlock x:Name="SidebarHomeText" Text="Главная" Margin="13,0,0,0" FontSize="13.5" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </ui:Button>
+
+                        <!-- 🎵 Моя музыка (Хаб библиотеки) -->
+                        <ui:Button x:Name="NavMyMusic" Tag="MYMUSIC" ToolTip="Моя музыка"
+                                   Style="{StaticResource SidebarItem}" Click="NavMyMusic_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="MusicNote224" FontSize="18"/>
+                                <TextBlock x:Name="SidebarMyMusicText" Text="Моя музыка" Margin="13,0,0,0" FontSize="13.5"/>
+                            </StackPanel>
+                        </ui:Button>
+
+                        <!-- 🌊 Моя волна (ИИ-поток) -->
+                        <ui:Button x:Name="NavMyWave" Tag="WAVE" ToolTip="Моя волна"
+                                   Style="{StaticResource SidebarItem}" Click="MyWave_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="SoundWaveCircle24" FontSize="18" Foreground="{StaticResource GrooveAccentBrush}"/>
+                                <TextBlock x:Name="SidebarMyWaveText" Text="Моя волна" Margin="13,0,0,0" FontSize="13.5"/>
+                            </StackPanel>
+                        </ui:Button>
+
+                        <!-- ❤ Любимые треки -->
+                        <ui:Button x:Name="NavFavoritesBtn" Tag="FAVORITES" ToolTip="Любимые треки"
+                                   Style="{StaticResource SidebarItem}" Click="FavoritesPlaylist_Click">
+                            <Grid HorizontalAlignment="Stretch">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                                    <ui:SymbolIcon Symbol="Heart24" FontSize="18" Foreground="#FF4B63"/>
+                                    <TextBlock x:Name="SidebarFavoritesText" Text="Любимые треки" Margin="13,0,0,0" FontSize="13.5"/>
+                                </StackPanel>
+                                <Border x:Name="FavoritesCountBadgeBorder" HorizontalAlignment="Right" Background="#242630" CornerRadius="8" Padding="7,1.5" Margin="0,0,2,0">
+                                    <TextBlock x:Name="FavoritesCountBadge" Text="0" FontSize="10.5" Foreground="#888E9D" FontWeight="SemiBold"/>
+                                </Border>
+                            </Grid>
+                        </ui:Button>
+
+                        <Border Height="1" Background="#1FFFFFFF" Margin="8,8,8,6"/>
+                    </StackPanel>
+
+                    <!-- Скроллируемая медиатека: Плейлисты, ИИ-Миксы, S3 -->
+                    <ScrollViewer x:Name="SidebarMediaScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="4,0,4,4">
+
+                            <!-- 📁 СЕКЦИЯ 1: ПЛЕЙЛИСТЫ -->
+                            <Grid Margin="8,6,8,4">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ui:SymbolIcon Symbol="TextBulletListSquare24" FontSize="14" Foreground="{StaticResource GrooveAccentBrush}"/>
+                                    <TextBlock x:Name="SidebarPlaylistsHeader" Text="Плейлисты" Margin="10,0,0,0" FontSize="11.5" FontWeight="Bold" Foreground="#888E9D"/>
+                                </StackPanel>
+                                <ui:Button x:Name="CreatePlaylistBtn" Appearance="Transparent" Width="26" Height="26" Padding="0"
+                                           HorizontalAlignment="Right" ToolTip="Создать новый плейлист" Click="CreatePlaylist_Click">
+                                    <ui:SymbolIcon Symbol="Add24" FontSize="14" Foreground="{StaticResource GrooveAccentBrush}"/>
+                                </ui:Button>
+                            </Grid>
+
+                            <!-- Пользовательские плейлисты -->
+                            <StackPanel x:Name="PlaylistsPanel" Margin="2,0,0,8"/>
+
+                            <!-- 🤖 СЕКЦИЯ 2: ИИ-МИКСЫ -->
+                            <StackPanel Orientation="Horizontal" Margin="8,6,8,4">
+                                <ui:SymbolIcon Symbol="Sparkle24" FontSize="14" Foreground="#B054FD"/>
+                                <TextBlock x:Name="SidebarAiHeader" Text="ИИ-Миксы" Margin="10,0,0,0" FontSize="11.5" FontWeight="Bold" Foreground="#888E9D"/>
+                            </StackPanel>
+
+                            <StackPanel x:Name="AiPlaylistsPanel" Margin="2,0,0,8">
+                                <ui:Button Style="{StaticResource SidebarSubItem}" Tag="ai-hits-2026" Click="AiMixSidebar_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="🏆" FontSize="12" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Хиты 2026"/>
+                                    </StackPanel>
+                                </ui:Button>
+                                <ui:Button Style="{StaticResource SidebarSubItem}" Tag="ai-hits-2027" Click="AiMixSidebar_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="🚀" FontSize="12" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Хиты 2027 (Preview)"/>
+                                    </StackPanel>
+                                </ui:Button>
+                                <ui:Button Style="{StaticResource SidebarSubItem}" Tag="ai-energy" Click="AiMixSidebar_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="⚡" FontSize="12" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Клубный Драйв 2026"/>
+                                    </StackPanel>
+                                </ui:Button>
+                                <ui:Button Style="{StaticResource SidebarSubItem}" Tag="ai-chill" Click="AiMixSidebar_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="🌙" FontSize="12" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Ночной Чилл 2026"/>
+                                    </StackPanel>
+                                </ui:Button>
+                                <ui:Button Style="{StaticResource SidebarSubItem}" Tag="ai-hires" Click="AiMixSidebar_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="💎" FontSize="12" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Hi-Res Master 24-bit"/>
+                                    </StackPanel>
+                                </ui:Button>
+                                <ui:Button Style="{StaticResource SidebarSubItem}" Tag="ai-cyber" Click="AiMixSidebar_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="👾" FontSize="12" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Киберпанк 2027"/>
+                                    </StackPanel>
+                                </ui:Button>
+                                <ui:Button Style="{StaticResource SidebarSubItem}" Tag="ai-new" Click="AiMixSidebar_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="✨" FontSize="12" Margin="0,0,8,0"/>
+                                        <TextBlock Text="Свежие поступления"/>
+                                    </StackPanel>
+                                </ui:Button>
+                            </StackPanel>
+
+                            <!-- ☁️ СЕКЦИЯ 3: ОБЛАКО S3 -->
+                            <StackPanel Orientation="Horizontal" Margin="8,6,8,4">
+                                <ui:SymbolIcon Symbol="Cloud24" FontSize="14" Foreground="#FF9A3D"/>
+                                <TextBlock x:Name="SidebarS3Header" Text="Коллекция S3" Margin="10,0,0,0" FontSize="11.5" FontWeight="Bold" Foreground="#888E9D"/>
+                            </StackPanel>
+
+                            <StackPanel x:Name="DynamicFoldersPanel" Margin="2,0,0,4"/>
+
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Нижний футер: Параметры и Антисосед -->
+                    <StackPanel Grid.Row="2" Margin="4,4,4,6">
+                        <Border Height="1" Background="#1FFFFFFF" Margin="6,2,6,6"/>
+                        <ui:Button Style="{StaticResource SidebarItem}" Click="Settings_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Settings24" FontSize="18"/>
+                                <TextBlock x:Name="SidebarSettingsText" Text="Параметры" Margin="13,0,0,0"/>
+                            </StackPanel>
+                        </ui:Button>
+
+                        <ui:Button x:Name="AntiNeighborBtn"
+                                   Style="{StaticResource SidebarItem}"
+                                   Opacity="0.85"
+                                   ToolTip="Режим «Антисосед»"
+                                   Click="AntiNeighbor_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Fire24" FontSize="18" Foreground="#FF6A00"/>
+                                <TextBlock x:Name="SidebarAntiNeighborText" Text="Антисосед" Margin="13,0,0,0"/>
+                            </StackPanel>
+                        </ui:Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ══════════════════════════════════════════════════════════════════════
+                 ОСНОВНОЙ КОНТЕНТ: СТРАНИЦЫ С ПЛАВНЫМИ АНИМАЦИЯМИ ПЕРЕХОДА
+            ══════════════════════════════════════════════════════════════════════ -->
+            <Grid Grid.Column="1" Margin="24,14,24,12">
+
+                <!-- ══════════════════════════════════════════════════════════════
+                     1. СОВРЕМЕННАЯ ГЛАВНАЯ СТРАНИЦА (HOME VIEW) С ИИ-РЕКОМЕНДАЦИЯМИ
+                ══════════════════════════════════════════════════════════════ -->
+                <ScrollViewer x:Name="HomeViewContainer" Visibility="Visible" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,0,16,28">
+
+                        <!-- Шапка Главной: Приветствие -->
+                        <Grid Margin="0,4,0,20">
+                            <StackPanel>
+                                <TextBlock x:Name="HomeGreetingText" Text="Добрый день"
+                                           FontSize="30" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                <TextBlock Text="Персональный Hi-Res каталог, ИИ-рекомендации и умный поток"
+                                           FontSize="13.5" Foreground="#989CA8" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- ══ ГЕРОЙ-БАННЕР: МОЯ ВОЛНА С ИИ-РЕКОМЕНДАЦИЯМИ (WINUI 3 HERO CARD) ══ -->
+                        <Border Margin="0,0,0,26" CornerRadius="8" Padding="26" Cursor="Hand" MouseLeftButtonUp="HeroWaveBanner_Click" BorderThickness="1" BorderBrush="#2AFFFFFF">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#36174D" Offset="0"/>
+                                    <GradientStop Color="#14263C" Offset="0.55"/>
+                                    <GradientStop Color="#0D1624" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0" Width="76" Height="76" CornerRadius="38" Margin="0,0,22,0">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#0086F0" Offset="0"/>
+                                            <GradientStop Color="#B054FD" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                    <ui:SymbolIcon Symbol="SoundWaveCircle24" FontSize="40" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                        <TextBlock Text="МОЯ ВОЛНА" FontSize="11" FontWeight="Bold" Foreground="{StaticResource GrooveAccentBrush}"/>
+                                        <Border Margin="10,0,0,0" Padding="6,1.5" Background="#280086F0" BorderBrush="{StaticResource GrooveAccentBrush}" BorderThickness="1" CornerRadius="4">
+                                            <TextBlock Text="ИИ РЕКОМЕНДАЦИИ • HI-RES" FontSize="9" FontWeight="Bold" Foreground="#38E5FF"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="Бесконечный поток под твоё настроение" FontSize="21" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                    <TextBlock Text="Умный алгоритм анализирует любимые треки и на лету подбирает студийные композиции FLAC 24-bit / WAV 32-bit." FontSize="12.5" Foreground="#C0C4D0" Margin="0,3,0,12"/>
+
+                                    <WrapPanel Orientation="Horizontal">
+                                        <ui:Button Content="⚡ Драйв" Tag="energy" Click="WaveMoodChip_Click" Appearance="Secondary" Margin="0,0,8,6" Padding="12,4" FontSize="11.5"/>
+                                        <ui:Button Content="🌙 Чилл" Tag="chill" Click="WaveMoodChip_Click" Appearance="Secondary" Margin="0,0,8,6" Padding="12,4" FontSize="11.5"/>
+                                        <ui:Button Content="🎲 Умный микс" Tag="all" Click="WaveMoodChip_Click" Appearance="Secondary" Margin="0,0,8,6" Padding="12,4" FontSize="11.5"/>
+                                        <ui:Button Content="❤ Любимое" Tag="favorites" Click="WaveMoodChip_Click" Appearance="Secondary" Margin="0,0,0,6" Padding="12,4" FontSize="11.5"/>
+                                    </WrapPanel>
+                                </StackPanel>
+
+                                <ui:Button Grid.Column="2" Style="{StaticResource SpotifyPlayCircleButton}" Width="56" Height="56" VerticalAlignment="Center" ToolTip="Запустить Мою волну" Click="PlayWave_Click"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- ══ СЕТКА 6 БЫСТРЫХ ПЛИТОК ══ -->
+                        <Grid Margin="0,0,0,26">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="12"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- 1. Любимые треки -->
+                            <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource QuickAccessTileBorder}" MouseLeftButtonUp="QuickTileFavorites_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="58"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="46"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" CornerRadius="8,0,0,8">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#701235" Offset="0"/>
+                                                <GradientStop Color="#E81123" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <TextBlock Text="❤" FontSize="20" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="Любимые треки" FontWeight="SemiBold" FontSize="13.5" Foreground="#FFFFFF" VerticalAlignment="Center" Margin="12,0,8,0" TextTrimming="CharacterEllipsis"/>
+                                    <ui:Button Grid.Column="2" Style="{StaticResource SpotifyPlayCircleButton}" Width="36" Height="36" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0" Click="PlayFavorites_Click"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- 2. Моя волна -->
+                            <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource QuickAccessTileBorder}" MouseLeftButtonUp="QuickTileMyWave_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="58"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="46"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" CornerRadius="8,0,0,8">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#005A9E" Offset="0"/>
+                                                <GradientStop Color="#00B7C3" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <ui:SymbolIcon Symbol="SoundWaveCircle24" FontSize="26" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="Моя волна" FontWeight="SemiBold" FontSize="13.5" Foreground="#FFFFFF" VerticalAlignment="Center" Margin="12,0,8,0" TextTrimming="CharacterEllipsis"/>
+                                    <ui:Button Grid.Column="2" Style="{StaticResource SpotifyPlayCircleButton}" Width="36" Height="36" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0" Click="PlayWave_Click"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- 3. Все треки -->
+                            <Border Grid.Row="0" Grid.Column="4" Style="{StaticResource QuickAccessTileBorder}" MouseLeftButtonUp="QuickTileAllSongs_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="58"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="46"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" CornerRadius="8,0,0,8">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#1A3865" Offset="0"/>
+                                                <GradientStop Color="#0086F0" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <ui:SymbolIcon Symbol="MusicNote224" FontSize="24" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="Все треки" FontWeight="SemiBold" FontSize="13.5" Foreground="#FFFFFF" VerticalAlignment="Center" Margin="12,0,8,0" TextTrimming="CharacterEllipsis"/>
+                                    <ui:Button Grid.Column="2" Style="{StaticResource SpotifyPlayCircleButton}" Width="36" Height="36" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0" Click="PlayAllSongs_Click"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- 4. ИИ ХИТЫ 2026 -->
+                            <Border Grid.Row="2" Grid.Column="0" Style="{StaticResource QuickAccessTileBorder}" Tag="ai-hits-2026" MouseLeftButtonUp="QuickTileAiMix_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="58"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="46"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" CornerRadius="8,0,0,8">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#004A8B" Offset="0"/>
+                                                <GradientStop Color="#00B4D8" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <TextBlock Text="🏆" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="Хиты 2026" FontWeight="SemiBold" FontSize="13.5" Foreground="#FFFFFF" VerticalAlignment="Center" Margin="12,0,8,0" TextTrimming="CharacterEllipsis"/>
+                                    <ui:Button Grid.Column="2" Style="{StaticResource SpotifyPlayCircleButton}" Width="36" Height="36" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0" Tag="ai-hits-2026" Click="PlayAiMixTile_Click"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- 5. ИИ Ночной Чилл -->
+                            <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource QuickAccessTileBorder}" Tag="ai-chill" MouseLeftButtonUp="QuickTileAiMix_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="58"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="46"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" CornerRadius="8,0,0,8">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#1E2A4A" Offset="0"/>
+                                                <GradientStop Color="#4A6CA8" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <TextBlock Text="🌙" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="Ночной Чилл" FontWeight="SemiBold" FontSize="13.5" Foreground="#FFFFFF" VerticalAlignment="Center" Margin="12,0,8,0" TextTrimming="CharacterEllipsis"/>
+                                    <ui:Button Grid.Column="2" Style="{StaticResource SpotifyPlayCircleButton}" Width="36" Height="36" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0" Tag="ai-chill" Click="PlayAiMixTile_Click"/>
+                                </Grid>
+                            </Border>
+
+                            <!-- 6. Hi-Res Master -->
+                            <Border Grid.Row="2" Grid.Column="4" Style="{StaticResource QuickAccessTileBorder}" Tag="ai-hires" MouseLeftButtonUp="QuickTileAiMix_Click">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="58"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="46"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" CornerRadius="8,0,0,8">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#633909" Offset="0"/>
+                                                <GradientStop Color="#FF9A3D" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <TextBlock Text="💎" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="Hi-Res Master" FontWeight="SemiBold" FontSize="13.5" Foreground="#FFFFFF" VerticalAlignment="Center" Margin="12,0,8,0" TextTrimming="CharacterEllipsis"/>
+                                    <ui:Button Grid.Column="2" Style="{StaticResource SpotifyPlayCircleButton}" Width="36" Height="36" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0" Tag="ai-hires" Click="PlayAiMixTile_Click"/>
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- ══ ПОЛКА: ИИ-ПЛЕЙЛИСТЫ И СМАРТ-МИКСЫ ══ -->
+                        <Grid Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="ИИ-Плейлисты и смарт-миксы" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                <TextBlock Text="Сгенерировано нейросетью на основе твоих музыкальных предпочтений" FontSize="12.5" Foreground="#8A8E9B" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Margin="0,0,0,26">
+                            <ItemsControl x:Name="AiPlaylistsCardsView">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource ShelfCardBorder}" MouseLeftButtonUp="AiPlaylistCard_Click">
+                                            <StackPanel>
+                                                <Grid Width="150" Height="150">
+                                                    <Border CornerRadius="8" ClipToBounds="True" Background="{Binding GradientStart}">
+                                                        <Grid>
+                                                            <ui:SymbolIcon Symbol="Sparkle24" FontSize="42" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0.8"/>
+                                                            <Image Source="{Binding CoverUrl}" Stretch="UniformToFill" Opacity="0.95"/>
+                                                        </Grid>
+                                                    </Border>
+                                                    <ui:Button Style="{StaticResource SpotifyPlayCircleButton}"
+                                                               Width="40" Height="40"
+                                                               HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                               Margin="0,0,8,8"
+                                                               Tag="{Binding}"
+                                                               Click="PlayAiPlaylistCard_Click"/>
+                                                </Grid>
+                                                <TextBlock Text="{Binding Title}" Foreground="#FFFFFF" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,10,0,0"/>
+                                                <TextBlock Text="{Binding Subtitle}" Foreground="#8A8E9B" FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <!-- ══ ПЕРСОНАЛЬНЫЕ ДИНАМИЧЕСКИЕ КАРУСЕЛИ ══ -->
+                        <ItemsControl x:Name="PersonalCollectionsView">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,26">
+                                        <Grid Margin="0,0,0,12">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Title}" Foreground="#FFFFFF" FontSize="20" FontWeight="Bold"/>
+                                                <TextBlock Text="{Binding Subtitle}" Foreground="#8A8E9B" FontSize="12" Margin="0,3,0,0"/>
+                                            </StackPanel>
+                                            <ui:Button Content="Слушать всё" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                       Tag="{Binding}" Click="PlayCollection_Click" Appearance="Transparent"
+                                                       Foreground="{StaticResource GrooveAccentBrush}" FontWeight="SemiBold"/>
+                                        </Grid>
+                                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                            <ItemsControl ItemsSource="{Binding Songs}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal"/>
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Style="{StaticResource ShelfCardBorder}" MouseLeftButtonUp="PersonalSong_Click">
+                                                            <StackPanel>
+                                                                <Grid Width="150" Height="150">
+                                                                    <Border CornerRadius="8" Background="#242630">
+                                                                        <Grid>
+                                                                            <ui:SymbolIcon Symbol="MusicNote224" FontSize="36" Foreground="#6C7180" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                            <Image Source="{Binding CoverUrl}" Stretch="UniformToFill" Opacity="0.95"/>
+                                                                        </Grid>
+                                                                    </Border>
+                                                                    <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Padding="5,2" Background="#D916181F" CornerRadius="4">
+                                                                        <TextBlock Text="{Binding QualityBadge}" Foreground="#00B7C3" FontSize="9" FontWeight="SemiBold"/>
+                                                                    </Border>
+                                                                </Grid>
+                                                                <TextBlock Text="{Binding Title}" Foreground="{Binding TitleBrush}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,8,0,0"/>
+                                                                <TextBlock Text="{Binding Artist}" Foreground="#8A8E9B" FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- ══════════════════════════════════════════════════════════════
+                     2. «МОЯ МУЗЫКА» — ХАБ БИБЛИОТЕКИ GROOVE MUSIC
+                ══════════════════════════════════════════════════════════════ -->
+                <Grid x:Name="MyMusicViewContainer" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,14">
+                        <TextBlock Text="Моя музыка" FontSize="28" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                    </Grid>
+
+                    <!-- ══ GROOVE PIVOT TABS (ТРЕКИ | ИСПОЛНИТЕЛИ | АЛЬБОМЫ | ПЛЕЙЛИСТЫ) ══ -->
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,16">
+                        <!-- Вкладка: Треки -->
+                        <ui:Button x:Name="PivotSongsTab" Style="{StaticResource GroovePivotTab}" Click="PivotTab_Click" Tag="Songs">
+                            <StackPanel>
+                                <TextBlock x:Name="PivotSongsText" Text="Треки" FontSize="18" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                                <Rectangle x:Name="PivotSongsUnderline" Height="3" Fill="{StaticResource GrooveAccentBrush}" Margin="0,6,0,0" Visibility="Visible"/>
+                            </StackPanel>
+                        </ui:Button>
+
+                        <!-- Вкладка: Исполнители -->
+                        <ui:Button x:Name="PivotArtistsTab" Style="{StaticResource GroovePivotTab}" Click="PivotTab_Click" Tag="Artists">
+                            <StackPanel>
+                                <TextBlock x:Name="PivotArtistsText" Text="Исполнители" FontSize="18" FontWeight="Normal" Foreground="#888E9D"/>
+                                <Rectangle x:Name="PivotArtistsUnderline" Height="3" Fill="{StaticResource GrooveAccentBrush}" Margin="0,6,0,0" Visibility="Collapsed"/>
+                            </StackPanel>
+                        </ui:Button>
+
+                        <!-- Вкладка: Альбомы -->
+                        <ui:Button x:Name="PivotAlbumsTab" Style="{StaticResource GroovePivotTab}" Click="PivotTab_Click" Tag="Albums">
+                            <StackPanel>
+                                <TextBlock x:Name="PivotAlbumsText" Text="Альбомы" FontSize="18" FontWeight="Normal" Foreground="#888E9D"/>
+                                <Rectangle x:Name="PivotAlbumsUnderline" Height="3" Fill="{StaticResource GrooveAccentBrush}" Margin="0,6,0,0" Visibility="Collapsed"/>
+                            </StackPanel>
+                        </ui:Button>
+
+                        <!-- Вкладка: Плейлисты -->
+                        <ui:Button x:Name="PivotPlaylistsTab" Style="{StaticResource GroovePivotTab}" Click="PivotTab_Click" Tag="Playlists">
+                            <StackPanel>
+                                <TextBlock x:Name="PivotPlaylistsText" Text="Плейлисты" FontSize="18" FontWeight="Normal" Foreground="#888E9D"/>
+                                <Rectangle x:Name="PivotPlaylistsUnderline" Height="3" Fill="{StaticResource GrooveAccentBrush}" Margin="0,6,0,0" Visibility="Collapsed"/>
+                            </StackPanel>
+                        </ui:Button>
+                    </StackPanel>
+
+                    <!-- ══ GROOVE COMMAND BAR ══ -->
+                    <Grid Grid.Row="2" Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Воспроизвести всё -->
+                        <ui:Button Grid.Column="0" Appearance="Primary" Margin="0,0,10,0" Padding="14,7" Click="PlayAllSongs_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="▶" Margin="0,0,8,0" FontSize="13"/>
+                                <TextBlock Text="Воспроизвести всё" FontWeight="SemiBold" FontSize="13"/>
+                            </StackPanel>
+                        </ui:Button>
+
+                        <!-- Перемешать -->
+                        <ui:Button Grid.Column="1" Appearance="Secondary" Margin="0,0,14,0" Padding="14,7" Click="PlaylistShuffle_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🔀" Margin="0,0,8,0" FontSize="13"/>
+                                <TextBlock Text="Перемешать" FontWeight="SemiBold" FontSize="13"/>
+                            </StackPanel>
+                        </ui:Button>
+
+                        <!-- Сортировка -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Сортировка:" Foreground="#888E9D" FontSize="12.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <ui:Button x:Name="SortToggleBtn" Appearance="Transparent" Padding="6,4" Click="SortToggle_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="SortToggleText" Text="По названию" FontWeight="SemiBold" FontSize="12.5" Foreground="{StaticResource GrooveAccentBrush}"/>
+                                    <ui:SymbolIcon Symbol="ChevronDown24" FontSize="10" Margin="4,0,0,0" VerticalAlignment="Center" Foreground="#888E9D"/>
+                                </StackPanel>
+                            </ui:Button>
+                        </StackPanel>
+
+                        <!-- Быстрый фильтр по списку треков -->
+                        <ui:TextBox x:Name="GrooveFilterBox"
+                                    Grid.Column="3"
+                                    MaxWidth="260"
+                                    Height="32"
+                                    HorizontalAlignment="Right"
+                                    PlaceholderText="Фильтр по списку..."
+                                    Icon="{ui:SymbolIcon Filter24}"
+                                    TextChanged="GrooveFilterBox_TextChanged"/>
+                    </Grid>
+
+                    <!-- ══ 4 РАЗДЕЛА ВНУТРИ "МОЯ МУЗЫКА" ══ -->
+                    <Grid Grid.Row="3">
+
+                        <!-- РАЗДЕЛ 1: ТАБЛИЦА ТРЕКОВ (SONGS TABLE) -->
+                        <Grid x:Name="SongsViewContainer" Visibility="Visible">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <Border Grid.Row="0" BorderThickness="0,0,0,1" BorderBrush="#1FFFFFFF" Padding="12,0,28,8" Margin="0,0,0,4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="42"/>
+                                        <ColumnDefinition Width="4*"/>
+                                        <ColumnDefinition Width="2.5*"/>
+                                        <ColumnDefinition Width="2*"/>
+                                        <ColumnDefinition Width="65"/>
+                                        <ColumnDefinition Width="42"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="#" Foreground="#707584" FontSize="12" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="НАЗВАНИЕ" Foreground="#707584" FontSize="11" FontWeight="SemiBold" Margin="50,0,0,0"/>
+                                    <TextBlock Grid.Column="2" Text="ИСПОЛНИТЕЛЬ" Foreground="#707584" FontSize="11" FontWeight="SemiBold"/>
+                                    <TextBlock Grid.Column="3" Text="АЛЬБОМ / ПАПКА" Foreground="#707584" FontSize="11" FontWeight="SemiBold"/>
+                                    <ui:SymbolIcon Grid.Column="4" Symbol="Timer24" FontSize="13" Foreground="#707584" HorizontalAlignment="Left"/>
+                                    <ui:SymbolIcon Grid.Column="5" Symbol="Heart24" FontSize="12" Foreground="#707584" HorizontalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+
+                            <ListBox x:Name="SongsListBox"
+                                     Grid.Row="1"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     ItemContainerStyle="{StaticResource SpotifyTrackListItem}"
+                                     MouseDoubleClick="PlaylistTrack_DoubleClick"
+                                     PreviewMouseRightButtonUp="SongListView_PreviewMouseRightButtonUp">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="42"/>
+                                                <ColumnDefinition Width="4*"/>
+                                                <ColumnDefinition Width="2.5*"/>
+                                                <ColumnDefinition Width="2*"/>
+                                                <ColumnDefinition Width="65"/>
+                                                <ColumnDefinition Width="42"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <!-- Номер трека -->
+                                            <TextBlock Grid.Column="0" Text="{Binding DisplayIndex}"
+                                                       Foreground="#787E8E"
+                                                       FontSize="12.5" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+
+                                            <!-- Обложка + Название -->
+                                            <Grid Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="38"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Width="36" Height="36" CornerRadius="4" Background="#222530">
+                                                    <Grid>
+                                                        <ui:SymbolIcon Symbol="MusicNote224" FontSize="16" Foreground="#666C7E" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        <Image Source="{Binding CoverUrl}" Stretch="UniformToFill"/>
+                                                    </Grid>
+                                                </Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
+                                                    <TextBlock Text="{Binding Title}" Foreground="{Binding TitleBrush}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                        <Border Padding="4,1" Background="#261E16" BorderBrush="#0086F0" BorderThickness="1" CornerRadius="3" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding QualityBadge}" Foreground="#00B7C3" FontSize="9" FontWeight="SemiBold"/>
+                                                        </Border>
+                                                        <TextBlock Text="{Binding Artist}" Foreground="#888E9D" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <!-- Исполнитель -->
+                                            <TextBlock Grid.Column="2" Text="{Binding Artist}" Foreground="#999EA8" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+
+                                            <!-- Папка / Альбом -->
+                                            <TextBlock Grid.Column="3" Text="{Binding FolderName}" Foreground="#787E8E" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+
+                                            <!-- Длительность -->
+                                            <TextBlock Grid.Column="4" Text="{Binding DurationFormatted}" Foreground="#888E9D" FontSize="12" VerticalAlignment="Center"/>
+
+                                            <!-- Избранное -->
+                                            <ui:Button Grid.Column="5" Content="{Binding FavoriteIcon}" Tag="{Binding}" Click="ToggleFavorite_Click"
+                                                       Appearance="Transparent" FontSize="14" Padding="0" Width="30" Height="30" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{Binding FavoriteBrush}"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+
+                        <!-- РАЗДЕЛ 2: ИСПОЛНИТЕЛИ (ARTISTS GRID) -->
+                        <ScrollViewer x:Name="ArtistsViewContainer" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl x:Name="ArtistsGridView">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Width="160" Margin="0,0,18,22" Background="Transparent" Cursor="Hand" MouseLeftButtonUp="ArtistCard_Click">
+                                            <StackPanel HorizontalAlignment="Center">
+                                                <Border Width="130" Height="130" CornerRadius="65" Background="#222530" Margin="0,0,0,10">
+                                                    <Border.Effect>
+                                                        <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.35" Color="#000000"/>
+                                                    </Border.Effect>
+                                                    <Grid>
+                                                        <ui:SymbolIcon Symbol="Person24" FontSize="44" Foreground="#666C7E" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        <Border CornerRadius="65" ClipToBounds="True">
+                                                            <Image Source="{Binding CoverUrl}" Stretch="UniformToFill"/>
+                                                        </Border>
+                                                    </Grid>
+                                                </Border>
+                                                <TextBlock Text="{Binding Name}" Foreground="#FFFFFF" FontSize="13.5" FontWeight="SemiBold" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="150"/>
+                                                <TextBlock Text="{Binding TrackCountFormatted}" Foreground="#888E9D" FontSize="11.5" TextAlignment="Center" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <!-- РАЗДЕЛ 3: АЛЬБОМЫ (ALBUMS GRID) -->
+                        <ScrollViewer x:Name="AlbumsViewContainer" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl x:Name="AlbumsGridView">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource ShelfCardBorder}" MouseLeftButtonUp="AlbumCard_Click">
+                                            <StackPanel>
+                                                <Grid Width="150" Height="150">
+                                                    <Border CornerRadius="6" Background="#222530">
+                                                        <Grid>
+                                                            <ui:SymbolIcon Symbol="MusicNote224" FontSize="40" Foreground="#555B6E" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            <Image Source="{Binding CoverUrl}" Stretch="UniformToFill"/>
+                                                        </Grid>
+                                                    </Border>
+                                                    <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6" Padding="4,1.5" Background="#CC16171B" CornerRadius="4">
+                                                        <TextBlock Text="{Binding QualityBadge}" Foreground="#00B7C3" FontSize="9" FontWeight="SemiBold"/>
+                                                    </Border>
+                                                    <ui:Button Style="{StaticResource SpotifyPlayCircleButton}"
+                                                               Width="38" Height="38"
+                                                               HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                               Margin="0,0,6,6"
+                                                               Tag="{Binding}"
+                                                               Click="PlayAlbumCard_Click"/>
+                                                </Grid>
+                                                <TextBlock Text="{Binding Title}" Foreground="#FFFFFF" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,8,0,0"/>
+                                                <TextBlock Text="{Binding Artist}" Foreground="#888E9D" FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                <TextBlock Text="{Binding TrackCountFormatted}" Foreground="#666C7E" FontSize="11" Margin="0,1,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <!-- РАЗДЕЛ 4: ПЛЕЙЛИСТЫ & КОЛЛЕКЦИИ -->
+                        <ScrollViewer x:Name="PlaylistsViewContainer" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="0,0,0,24">
+                                <Grid Margin="0,0,0,16">
+                                    <TextBlock Text="Все плейлисты и смарт-миксы" FontSize="18" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                                    <ui:Button Content="+ Создать плейлист" Appearance="Secondary" HorizontalAlignment="Right" Click="CreatePlaylist_Click"/>
+                                </Grid>
+                                <ItemsControl x:Name="AllPlaylistsGridView">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource ShelfCardBorder}" MouseLeftButtonUp="PlaylistCard_Click" MouseRightButtonUp="PlaylistCard_MouseRightButtonUp">
+                                                <StackPanel>
+                                                    <Grid Width="150" Height="150">
+                                                        <Border CornerRadius="8" Background="#242630">
+                                                            <Grid>
+                                                                <ui:SymbolIcon Symbol="TextBulletListSquare24" FontSize="40" Foreground="#555B6E" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                <Image Source="{Binding CoverUrl}" Stretch="UniformToFill"/>
+                                                            </Grid>
+                                                        </Border>
+                                                        <ui:Button Style="{StaticResource SpotifyPlayCircleButton}"
+                                                                   Width="38" Height="38"
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                                   Margin="0,0,6,6"
+                                                                   Tag="{Binding}"
+                                                                   Click="PlayPlaylistCard_Click"/>
+                                                    </Grid>
+                                                    <TextBlock Text="{Binding Title}" Foreground="#FFFFFF" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,8,0,0"/>
+                                                    <TextBlock Text="{Binding Subtitle}" Foreground="#888E9D" FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                    </Grid>
+                </Grid>
+
+                <!-- ══════════════════════════════════════════════════════════════
+                     3. «СЕЙЧАС ИГРАЕТ» — ИММЕРСИВНЫЙ РЕЖИМ С АМБИЕНТНЫМ СВЕЧЕНИЕМ
+                ══════════════════════════════════════════════════════════════ -->
+                <Grid x:Name="NowPlayingViewContainer" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Кнопка возврата на предыдущую страницу -->
+                    <ui:Button Grid.Row="0" Appearance="Transparent" Margin="0,0,0,16" HorizontalAlignment="Left" Click="BackToMyMusic_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ArrowLeft24" FontSize="14" Foreground="{StaticResource GrooveAccentBrush}"/>
+                            <TextBlock Text="Назад к библиотеке" Margin="8,0,0,0" FontSize="13" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </ui:Button>
+
+                    <!-- Иммерсивный экран плеера -->
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <Grid Margin="0,10,0,20">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Большая обложка альбома с глубокой амбиентной тенью -->
+                            <Border Grid.Column="0" Width="320" Height="320" CornerRadius="12" Background="#1E202B" VerticalAlignment="Center" Margin="0,0,36,0">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="36" ShadowDepth="6" Opacity="0.5" Color="#000000"/>
+                                </Border.Effect>
+                                <Grid>
+                                    <ui:SymbolIcon Symbol="MusicNote224" FontSize="88" Foreground="#424756" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <Border CornerRadius="12" ClipToBounds="True">
+                                        <Image x:Name="NowPlayingLargeCover" Stretch="UniformToFill"/>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <!-- Метаданные трека, аудиоспектр и подробности -->
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <!-- Бейджи качества и технологии -->
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                    <Border Margin="0,0,8,0" Padding="8,3" Background="#261E16" BorderBrush="{StaticResource GrooveAccentBrush}" BorderThickness="1" CornerRadius="5">
+                                        <TextBlock x:Name="NowPlayingLargeBadge" Text="FLAC 24-bit 96kHz Lossless" Foreground="#00B7C3" FontSize="11" FontWeight="Bold"/>
+                                    </Border>
+                                    <Border Padding="8,3" Background="#1B2633" BorderBrush="#0086F0" BorderThickness="1" CornerRadius="5">
+                                        <TextBlock Text="Bit-Perfect WASAPI Exclusive" Foreground="#60CDFF" FontSize="11" FontWeight="SemiBold"/>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- Название песни -->
+                                <TextBlock x:Name="NowPlayingLargeTitle" Text="Ничего не играет"
+                                           FontSize="34" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap" Margin="0,0,0,6"/>
+
+                                <!-- Исполнитель -->
+                                <TextBlock x:Name="NowPlayingLargeArtist" Text="Выберите трек для прослушивания"
+                                           FontSize="19" Foreground="#989CA8" Margin="0,0,0,18"/>
+
+                                <!-- Живой крупный спектроанализатор аудиопотока -->
+                                <StackPanel Orientation="Horizontal" Height="36" VerticalAlignment="Center" Margin="0,0,0,22">
+                                    <Border x:Name="LargeBar0" Width="7" Height="6" Background="{StaticResource GrooveAccentBrush}" CornerRadius="3.5" Margin="0,0,4,0" VerticalAlignment="Bottom"/>
+                                    <Border x:Name="LargeBar1" Width="7" Height="14" Background="{StaticResource GrooveAccentBrush}" CornerRadius="3.5" Margin="0,0,4,0" VerticalAlignment="Bottom"/>
+                                    <Border x:Name="LargeBar2" Width="7" Height="26" Background="#00B7C3" CornerRadius="3.5" Margin="0,0,4,0" VerticalAlignment="Bottom"/>
+                                    <Border x:Name="LargeBar3" Width="7" Height="36" Background="#00B7C3" CornerRadius="3.5" Margin="0,0,4,0" VerticalAlignment="Bottom"/>
+                                    <Border x:Name="LargeBar4" Width="7" Height="26" Background="#60CDFF" CornerRadius="3.5" Margin="0,0,4,0" VerticalAlignment="Bottom"/>
+                                    <Border x:Name="LargeBar5" Width="7" Height="18" Background="#60CDFF" CornerRadius="3.5" Margin="0,0,4,0" VerticalAlignment="Bottom"/>
+                                    <Border x:Name="LargeBar6" Width="7" Height="12" Background="{StaticResource GrooveAccentBrush}" CornerRadius="3.5" Margin="0,0,4,0" VerticalAlignment="Bottom"/>
+                                    <Border x:Name="LargeBar7" Width="7" Height="6" Background="{StaticResource GrooveAccentBrush}" CornerRadius="3.5" VerticalAlignment="Bottom"/>
+                                </StackPanel>
+
+                                <!-- Кнопки управления воспроизведением -->
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                                    <ui:Button Content="🔀" Appearance="Transparent" Width="36" Height="36" Margin="0,0,10,0" ToolTip="Перемешать" Click="Shuffle_Click"/>
+                                    <ui:Button Icon="{ui:SymbolIcon ArrowPrevious24}" Appearance="Transparent" Width="36" Height="36" Margin="0,0,10,0" ToolTip="Предыдущий трек" Click="Prev_Click"/>
+                                    <ui:Button Style="{StaticResource SpotifyPlayCircleButton}" Width="52" Height="52" Margin="0,0,10,0" ToolTip="Воспроизведение / Пауза" Click="PlayPause_Click">
+                                        <TextBlock x:Name="LargePlayPauseIcon" Text="▶" FontSize="20" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                                    </ui:Button>
+                                    <ui:Button Icon="{ui:SymbolIcon ArrowNext24}" Appearance="Transparent" Width="36" Height="36" Margin="0,0,10,0" ToolTip="Следующий трек" Click="Next_Click"/>
+                                    <ui:Button Content="🔁" Appearance="Transparent" Width="36" Height="36" Margin="0,0,16,0" ToolTip="Повтор трека" Click="Repeat_Click"/>
+
+                                    <ui:Button Appearance="Secondary" Padding="14,6" Click="LyricsToggle_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:SymbolIcon Symbol="DocumentText24" FontSize="14" Margin="0,0,6,0"/>
+                                            <TextBlock Text="Текст песни" FontWeight="SemiBold"/>
+                                        </StackPanel>
+                                    </ui:Button>
+                                </StackPanel>
+
+                                <!-- 🤖 ИИ-Инсайт звучания трека -->
+                                <Border Margin="0,4,0,0" Padding="14,10" Background="#161822" BorderBrush="#2A2E40" BorderThickness="1" CornerRadius="8" MaxWidth="520" HorizontalAlignment="Left">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                            <ui:SymbolIcon Symbol="Sparkle24" FontSize="14" Foreground="#B054FD" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="NowPlayingAiMoodText" Text="✨ ИИ-Инсайт: Анализ звучания..." FontSize="12" FontWeight="Bold" Foreground="#38E5FF" Margin="6,0,0,0"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="NowPlayingAiDescText" Text="Автоматический анализ настроения, акустического профиля и контекста прослушивания." FontSize="11.5" Foreground="#A0A5B4" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Grid>
+
+                <!-- ══════════════════════════════════════════════════════════════
+                     4. СТРАНИЦА ОТДЕЛЬНОГО ПЛЕЙЛИСТА / ПАПКИ / РЕЗУЛЬТАТОВ ПОИСКА
+                ══════════════════════════════════════════════════════════════ -->
+                <Grid x:Name="PlaylistViewContainer" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <ui:Button Grid.Row="0" Appearance="Transparent" Margin="0,0,0,12" HorizontalAlignment="Left" Click="BackToMyMusic_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ArrowLeft24" FontSize="14" Foreground="{StaticResource GrooveAccentBrush}"/>
+                            <TextBlock Text="Назад к библиотеке" Margin="8,0,0,0" FontSize="13" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </ui:Button>
+
+                    <Border Grid.Row="1" CornerRadius="10" Padding="20" Margin="0,0,0,16" Background="#1A1C23" BorderBrush="#2A2D3A" BorderThickness="1">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Width="140" Height="140" CornerRadius="8" Background="#242632">
+                                <Grid>
+                                    <ui:SymbolIcon x:Name="PlaylistHeroIcon" Symbol="MusicNote224" FontSize="48" Foreground="#666C7E" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <Image x:Name="PlaylistHeroImage" Stretch="UniformToFill"/>
+                                </Grid>
+                            </Border>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="20,0,0,0">
+                                <TextBlock Text="КОЛЛЕКЦИЯ GROOVE" FontSize="11" FontWeight="Bold" Foreground="{StaticResource GrooveAccentBrush}" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="PlaylistHeroTitle" Text="Все треки" FontSize="32" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="PlaylistHeroDescription" Text="Полная коллекция треков в студийном качестве FLAC 24-bit / WAV 32-bit." FontSize="13" Foreground="#989CA8" Margin="0,6,0,12" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="PlaylistHeroStats" Text="Groove Music • 129 треков • Студийный звук" FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Row="2" Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <ui:Button Grid.Column="0" Appearance="Primary" Margin="0,0,10,0" Padding="14,7" Click="PlaylistPlayAll_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="▶" Margin="0,0,8,0" FontSize="13"/>
+                                <TextBlock Text="Слушать всё" FontWeight="SemiBold" FontSize="13"/>
+                            </StackPanel>
+                        </ui:Button>
+
+                        <ui:Button Grid.Column="1" Appearance="Secondary" Margin="0,0,10,0" Padding="14,7" Click="PlaylistShuffle_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🔀" Margin="0,0,8,0" FontSize="13"/>
+                                <TextBlock Text="Перемешать" FontWeight="SemiBold" FontSize="13"/>
+                            </StackPanel>
+                        </ui:Button>
+
+                        <ui:Button x:Name="DeletePlaylistBtn" Grid.Column="2" Appearance="Secondary" Margin="0,0,14,0" Padding="12,7" Visibility="Collapsed" Click="DeleteActivePlaylist_Click" ToolTip="Удалить этот плейлист">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Delete24" FontSize="14" Foreground="#FF5B6E" Margin="0,0,6,0"/>
+                                <TextBlock Text="Удалить плейлист" Foreground="#FF5B6E" FontWeight="SemiBold" FontSize="12.5"/>
+                            </StackPanel>
+                        </ui:Button>
+
+                        <ui:TextBox x:Name="PlaylistSearchBox"
+                                    Grid.Column="3"
+                                    MaxWidth="260"
+                                    Height="32"
+                                    HorizontalAlignment="Right"
+                                    PlaceholderText="Поиск в плейлисте..."
+                                    Icon="{ui:SymbolIcon Search24}"
+                                    TextChanged="PlaylistSearchBox_TextChanged"/>
+                    </Grid>
+
+                    <Grid Grid.Row="3">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" BorderThickness="0,0,0,1" BorderBrush="#1FFFFFFF" Padding="12,0,28,8" Margin="0,0,0,4">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="42"/>
+                                    <ColumnDefinition Width="4*"/>
+                                    <ColumnDefinition Width="2.5*"/>
+                                    <ColumnDefinition Width="2*"/>
+                                    <ColumnDefinition Width="65"/>
+                                    <ColumnDefinition Width="42"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="#" Foreground="#707584" FontSize="12" HorizontalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Text="НАЗВАНИЕ" Foreground="#707584" FontSize="11" FontWeight="SemiBold" Margin="50,0,0,0"/>
+                                <TextBlock Grid.Column="2" Text="ИСПОЛНИТЕЛЬ" Foreground="#707584" FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock Grid.Column="3" Text="АЛЬБОМ / ПАПКА" Foreground="#707584" FontSize="11" FontWeight="SemiBold"/>
+                                <ui:SymbolIcon Grid.Column="4" Symbol="Timer24" FontSize="13" Foreground="#707584" HorizontalAlignment="Left"/>
+                                <ui:SymbolIcon Grid.Column="5" Symbol="Heart24" FontSize="12" Foreground="#707584" HorizontalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+
+                        <ListBox x:Name="PlaylistTracksListBox"
+                                 Grid.Row="1"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 ItemContainerStyle="{StaticResource SpotifyTrackListItem}"
+                                 MouseDoubleClick="PlaylistTrack_DoubleClick"
+                                 PreviewMouseRightButtonUp="SongListView_PreviewMouseRightButtonUp">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="42"/>
+                                            <ColumnDefinition Width="4*"/>
+                                            <ColumnDefinition Width="2.5*"/>
+                                            <ColumnDefinition Width="2*"/>
+                                            <ColumnDefinition Width="65"/>
+                                            <ColumnDefinition Width="42"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- Номер трека -->
+                                        <TextBlock Grid.Column="0" Text="{Binding DisplayIndex}"
+                                                   Foreground="#787E8E"
+                                                   FontSize="12.5" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+
+                                        <!-- Обложка + Название -->
+                                        <Grid Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="38"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="36" Height="36" CornerRadius="4" Background="#222530">
+                                                <Grid>
+                                                    <ui:SymbolIcon Symbol="MusicNote224" FontSize="16" Foreground="#666C7E" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    <Image Source="{Binding CoverUrl}" Stretch="UniformToFill"/>
+                                                </Grid>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0">
+                                                <TextBlock Text="{Binding Title}" Foreground="{Binding TitleBrush}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                    <Border Padding="4,1" Background="#261E16" BorderBrush="#0086F0" BorderThickness="1" CornerRadius="3" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding QualityBadge}" Foreground="#00B7C3" FontSize="9" FontWeight="SemiBold"/>
+                                                    </Border>
+                                                    <TextBlock Text="{Binding Artist}" Foreground="#888E9D" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- Исполнитель -->
+                                        <TextBlock Grid.Column="2" Text="{Binding Artist}" Foreground="#999EA8" FontSize="12.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+
+                                        <!-- Папка / Альбом -->
+                                        <TextBlock Grid.Column="3" Text="{Binding FolderName}" Foreground="#787E8E" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/>
+
+                                        <!-- Длительность -->
+                                        <TextBlock Grid.Column="4" Text="{Binding DurationFormatted}" Foreground="#888E9D" FontSize="12" VerticalAlignment="Center"/>
+
+                                        <!-- Избранное -->
+                                        <ui:Button Grid.Column="5" Content="{Binding FavoriteIcon}" Tag="{Binding}" Click="ToggleFavorite_Click"
+                                                   Appearance="Transparent" FontSize="14" Padding="0" Width="30" Height="30" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{Binding FavoriteBrush}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Grid>
+
+                <!-- ══════════════════════════════════════════════════════════════
+                     5. «МОЯ ВОЛНА» (ИИ-ПОТОК ПОД НАСТРОЕНИЕ)
+                ══════════════════════════════════════════════════════════════ -->
+                <Grid x:Name="MyWaveViewContainer" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <ui:Button Grid.Row="0" Appearance="Transparent" Margin="0,0,0,12" HorizontalAlignment="Left" Click="BackToMyMusic_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ArrowLeft24" FontSize="14" Foreground="{StaticResource GrooveAccentBrush}"/>
+                            <TextBlock Text="Назад к библиотеке" Margin="8,0,0,0" FontSize="13" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </ui:Button>
+
+                    <Border Grid.Row="1" CornerRadius="12" Padding="28" Background="#161820" BorderBrush="#2A2D3A" BorderThickness="1">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <StackPanel Grid.Row="0" HorizontalAlignment="Center" Margin="0,6,0,20">
+                                <Border Width="84" Height="84" CornerRadius="42" Margin="0,0,0,14" HorizontalAlignment="Center" Background="#0086F0">
+                                    <ui:SymbolIcon Symbol="SoundWaveCircle24" FontSize="44" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock Text="Моя волна" FontSize="30" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Бесконечный умный поток рекомендаций студийного качества" FontSize="13" Foreground="#989CA8" HorizontalAlignment="Center" Margin="0,4,0,16"/>
+
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <ui:Button Content="⚡ Драйв &amp; Энергия" Tag="energy" Click="WaveMoodChip_Click" Appearance="Secondary" Margin="0,0,8,0" Padding="14,6"/>
+                                    <ui:Button Content="🌙 Спокойствие &amp; Чилл" Tag="chill" Click="WaveMoodChip_Click" Appearance="Secondary" Margin="0,0,8,0" Padding="14,6"/>
+                                    <ui:Button Content="🎲 Умный микс" Tag="all" Click="WaveMoodChip_Click" Appearance="Secondary" Margin="0,0,8,0" Padding="14,6"/>
+                                    <ui:Button Content="❤ Только любимое" Tag="favorites" Click="WaveMoodChip_Click" Appearance="Secondary" Padding="14,6"/>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,20">
+                                <ui:Button Style="{StaticResource SpotifyPlayCircleButton}" Width="52" Height="52" ToolTip="Запустить волну" Click="PlayWave_Click"/>
+                                <ui:Button Content="🔀 Перемешать поток" Appearance="Secondary" Margin="14,0,0,0" VerticalAlignment="Center" Padding="16,8" Click="ReshuffleWave_Click"/>
+                            </StackPanel>
+
+                            <Grid Grid.Row="2" MaxWidth="680">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="СЛЕДУЮЩИЕ НА ВОЛНЕ" FontSize="11" FontWeight="Bold" Foreground="#888E9D" Margin="8,0,0,8"/>
+                                <ListBox x:Name="WaveUpcomingListBox" Grid.Row="1"
+                                         Background="Transparent" BorderThickness="0"
+                                         ItemContainerStyle="{StaticResource SpotifyTrackListItem}"
+                                         MouseDoubleClick="WaveTrack_DoubleClick">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Width="36" Height="36" CornerRadius="4" Background="#222530" Margin="0,0,10,0">
+                                                    <Grid>
+                                                        <ui:SymbolIcon Symbol="MusicNote224" FontSize="16" Foreground="#666C7E" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        <Image Source="{Binding CoverUrl}" Stretch="UniformToFill"/>
+                                                    </Grid>
+                                                </Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Title}" Foreground="{Binding TitleBrush}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Artist}" Foreground="#888E9D" FontSize="11.5" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                                <Border Grid.Column="2" Padding="5,2" Background="#261E16" BorderBrush="{StaticResource GrooveAccentBrush}" BorderThickness="1" CornerRadius="3" VerticalAlignment="Center" Margin="8,0,0,0">
+                                                    <TextBlock Text="{Binding QualityBadge}" Foreground="#00B7C3" FontSize="9" FontWeight="SemiBold"/>
+                                                </Border>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+            </Grid>
+
+            <!-- ══════════════════════════════════════════════════════════════════
+                 RIGHT DRAWER (ОЧЕРЕДЬ И ТЕКСТ ПЕСНИ)
+            ══════════════════════════════════════════════════════════════════ -->
+            <Border x:Name="RightDrawerBorder"
+                    Grid.Column="2"
+                    Visibility="Collapsed"
+                    Background="#212124"
+                    BorderThickness="1,0,0,0"
+                    BorderBrush="#1FFFFFFF">
+                <Grid Margin="16">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0" Margin="0,0,0,14">
+                        <TextBlock x:Name="RightDrawerTitle" Text="Очередь воспроизведения"
+                                   FontSize="16" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+                        <ui:Button Appearance="Transparent" HorizontalAlignment="Right" Padding="6"
+                                   Icon="{ui:SymbolIcon Dismiss24}" Click="CloseDrawer_Click"/>
+                    </Grid>
+
+                    <!-- Очередь воспроизведения -->
+                    <ScrollViewer x:Name="QueueViewContainer" Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Text="СЕЙЧАС ИГРАЕТ" Foreground="#787E8E" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <Border Background="#27272B" BorderBrush="#1FFFFFFF" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,16">
+                                <StackPanel>
+                                    <TextBlock x:Name="DrawerCurrentTitle" Text="Ничего не играет" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                    <TextBlock x:Name="DrawerCurrentArtist" Text="—" Foreground="#888E9D" FontSize="12" Margin="0,2,0,0"/>
+                                    <TextBlock x:Name="DrawerCurrentQuality" Text="FLAC 24-bit" Foreground="{StaticResource GrooveAccentBrush}" FontSize="10.5" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="ДАЛЕЕ В ОЧЕРЕДИ" Foreground="#787E8E" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <ItemsControl x:Name="DrawerQueueList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Margin="0,0,0,6" Padding="8,6" Background="#242429" BorderBrush="#14FFFFFF" BorderThickness="1" CornerRadius="6" Cursor="Hand" MouseLeftButtonDown="QueueItem_Click">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <TextBlock Text="{Binding Title}" Foreground="#FFFFFF" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Artist}" Foreground="#888E9D" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding QualityBadge}" Foreground="{StaticResource GrooveAccentBrush}" FontSize="9.5" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Текст песни -->
+                    <ScrollViewer x:Name="LyricsViewContainer" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                        <TextBlock x:Name="LyricsText" Text="Загрузка текста..." Foreground="#FFFFFF" FontSize="14.5" LineHeight="26" TextWrapping="Wrap"/>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+        </Grid>
+
+        <!-- ══════════════════════════════════════════════════════════════════════
+             НИЖНИЙ ПЛЕЕР GROOVE MUSIC (WINUI 3 ELEVATED DOCK)
+        ══════════════════════════════════════════════════════════════════════ -->
+        <Border Grid.Row="2" Background="#212124" BorderThickness="0,1,0,0" BorderBrush="#1FFFFFFF" PreviewMouseWheel="PlayerBar_PreviewMouseWheel">
+            <Grid Margin="16,0,16,0" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <!-- Зона 1: Обложка и Трек (Слева) -->
+                    <ColumnDefinition Width="Auto" MinWidth="220" MaxWidth="320"/>
+                    <!-- Зона 2: Центр (Воспроизведение и Таймлайн) -->
+                    <ColumnDefinition Width="*" MinWidth="320"/>
+                    <!-- Зона 3: Аудиоинструменты и Громкость (Справа) -->
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Зона 1: Текущий трек (Слева) -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <!-- Обложка трека (клик открывает полноэкранный режим "Сейчас играет") -->
+                    <Border Width="48" Height="48" CornerRadius="6" Background="#222530" Cursor="Hand" MouseLeftButtonUp="BottomCover_Click" ToolTip="Открыть «Сейчас играет»">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="8" ShadowDepth="1" Opacity="0.35" Color="#000000"/>
+                        </Border.Effect>
+                        <Grid>
+                            <ui:SymbolIcon Symbol="MusicNote224" FontSize="20" Foreground="#666C7E" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Border CornerRadius="6" ClipToBounds="True">
+                                <Image x:Name="NowPlayingCoverImage" Stretch="UniformToFill"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+                    <StackPanel Margin="12,0,0,0" VerticalAlignment="Center" MaxWidth="190">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="NowPlayingTitle" Text="Groove Music" Foreground="#FFFFFF" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="125"/>
+                            <Border x:Name="HiFiBadgeBorder" Margin="6,0,0,0" Padding="4,1" VerticalAlignment="Center"
+                                    CornerRadius="3" Background="#261E16" BorderBrush="{StaticResource GrooveAccentBrush}" BorderThickness="1"
+                                    ToolTip="Студийный формат аудио и статус Bit-Perfect" Cursor="Hand" MouseLeftButtonDown="HiFiBadge_Click">
+                                <TextBlock x:Name="HiFiBadgeText" Text="FLAC 24-bit" Foreground="#00B7C3" FontSize="9" FontWeight="SemiBold"/>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock x:Name="NowPlayingArtist" Text="Студийный звук" Foreground="#888E9D" FontSize="11.5" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" MaxWidth="180"/>
+                    </StackPanel>
+
+                    <!-- Быстрый лайк прямо в плеере -->
+                    <ui:Button x:Name="NowPlayingFavoriteBtn"
+                               Content="🤍"
+                               Appearance="Transparent"
+                               FontSize="14"
+                               Width="28" Height="28"
+                               Padding="0"
+                               Margin="4,0,0,0"
+                               VerticalAlignment="Center"
+                               ToolTip="В избранное"
+                               Click="NowPlayingFavoriteBtn_Click"/>
+                </StackPanel>
+
+                <!-- Зона 2: ЦЕНТРАЛЬНОЕ УПРАВЛЕНИЕ И ТАЙМЛАЙН -->
+                <Grid Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Width="440" MaxWidth="500">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Верхний ряд: Кнопки воспроизведения -->
+                    <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,2">
+                        <ui:Button x:Name="ShuffleBtn" Content="🔀" Appearance="Transparent" Width="30" Height="30" Padding="0" ToolTip="Случайный порядок" Click="Shuffle_Click" Opacity="0.55" Margin="0,0,10,0"/>
+                        <ui:Button x:Name="PrevBtn" Icon="{ui:SymbolIcon ArrowPrevious24}" Appearance="Transparent" Width="30" Height="30" Padding="0" IsEnabled="False" Margin="0,0,10,0" Click="Prev_Click"/>
+
+                        <ui:Button x:Name="PlayPauseBtn" Style="{StaticResource SpotifyPlayCircleButton}" Width="38" Height="38" IsEnabled="False" Click="PlayPause_Click">
+                            <TextBlock x:Name="PlayPauseIcon" Text="▶" FontSize="15" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                        </ui:Button>
+
+                        <ui:Button x:Name="NextBtn" Icon="{ui:SymbolIcon ArrowNext24}" Appearance="Transparent" Width="30" Height="30" Padding="0" IsEnabled="False" Margin="10,0,0,0" Click="Next_Click"/>
+                        <ui:Button x:Name="RepeatBtn" Content="🔁" Appearance="Transparent" Width="30" Height="30" Padding="0" ToolTip="Повтор трека" Click="Repeat_Click" Opacity="0.55" Margin="10,0,0,0"/>
+                    </StackPanel>
+
+                    <!-- Нижний ряд: Таймлайн -->
+                    <Grid Grid.Row="1" HorizontalAlignment="Stretch">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="38"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="38"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="TimeElapsed" Grid.Column="0" Text="0:00" Foreground="#888E9D" FontSize="11" FontFamily="Segoe UI Variable, Consolas" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0"/>
+                        <Slider x:Name="TimelineSlider" Grid.Column="1" Maximum="100" Style="{StaticResource FluentPlayerSlider}" Height="16"
+                                PreviewMouseDown="TimelineSlider_PreviewMouseDown" PreviewMouseUp="TimelineSlider_PreviewMouseUp"/>
+                        <TextBlock x:Name="TimeTotal" Grid.Column="2" Text="0:00" Foreground="#888E9D" FontSize="11" FontFamily="Segoe UI Variable, Consolas" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="8,0,0,0"/>
+                    </Grid>
+                </Grid>
+
+                <!-- Зона 3: Аудиоинструменты и Громкость (Справа) -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+
+                    <!-- 📊 Живой 8-полосный аудиоспектр Hi-Fi -->
+                    <StackPanel x:Name="SpectrumBarsPanel" Orientation="Horizontal" Height="16" VerticalAlignment="Center" Margin="0,0,10,0" ToolTip="Живой спектроанализатор аудиопотока">
+                        <Border x:Name="Bar0" Width="3" Height="4" Background="{StaticResource GrooveAccentBrush}" CornerRadius="1.5" Margin="0,0,2,0" VerticalAlignment="Bottom"/>
+                        <Border x:Name="Bar1" Width="3" Height="7" Background="{StaticResource GrooveAccentBrush}" CornerRadius="1.5" Margin="0,0,2,0" VerticalAlignment="Bottom"/>
+                        <Border x:Name="Bar2" Width="3" Height="11" Background="#00B7C3" CornerRadius="1.5" Margin="0,0,2,0" VerticalAlignment="Bottom"/>
+                        <Border x:Name="Bar3" Width="3" Height="15" Background="#00B7C3" CornerRadius="1.5" Margin="0,0,2,0" VerticalAlignment="Bottom"/>
+                        <Border x:Name="Bar4" Width="3" Height="11" Background="#60CDFF" CornerRadius="1.5" Margin="0,0,2,0" VerticalAlignment="Bottom"/>
+                        <Border x:Name="Bar5" Width="3" Height="8" Background="#60CDFF" CornerRadius="1.5" Margin="0,0,2,0" VerticalAlignment="Bottom"/>
+                        <Border x:Name="Bar6" Width="3" Height="5" Background="{StaticResource GrooveAccentBrush}" CornerRadius="1.5" Margin="0,0,2,0" VerticalAlignment="Bottom"/>
+                        <Border x:Name="Bar7" Width="3" Height="4" Background="{StaticResource GrooveAccentBrush}" CornerRadius="1.5" VerticalAlignment="Bottom"/>
+                    </StackPanel>
+
+                    <!-- 🌌 Быстрый переключатель Dolby Atmos -->
+                    <ui:Button x:Name="DolbyAtmosBtn" Appearance="Secondary" Height="28" Margin="0,0,4,0" Padding="6,0"
+                               ToolTip="Dolby Atmos 3D Spatial Audio" Click="DolbyAtmosBtn_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="🌌" FontSize="11" Margin="0,0,3,0"/>
+                            <TextBlock x:Name="DolbyAtmosText" Text="Atmos" FontSize="10.5" FontWeight="Bold" Foreground="#38E5FF"/>
+                        </StackPanel>
+                    </ui:Button>
+
+                    <!-- 🎛 Пресеты звука DSP -->
+                    <ui:Button x:Name="DspPresetBtn" Appearance="Secondary" Height="28" Margin="0,0,6,0" Padding="6,0"
+                               ToolTip="Hi-Fi DSP Звуковые пресеты" Click="DspPresetBtn_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="🎛" FontSize="11" Margin="0,0,3,0"/>
+                            <TextBlock x:Name="DspBadgeText" Text="Bit-Perfect" FontSize="10.5" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </ui:Button>
+
+                    <!-- ⏱ Таймер сна -->
+                    <ui:Button x:Name="SleepTimerBtn" Appearance="Transparent" Width="28" Height="28" Margin="0,0,2,0" Padding="0"
+                               Opacity="0.75" ToolTip="Таймер сна" Click="SleepTimerBtn_Click">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <ui:SymbolIcon Symbol="WeatherMoon24" FontSize="15"/>
+                            <TextBlock x:Name="SleepTimerBadge" Text="" FontSize="8.5" FontWeight="Bold" Margin="1,0,0,0" Visibility="Collapsed" Foreground="{StaticResource GrooveAccentBrush}"/>
+                        </StackPanel>
+                    </ui:Button>
+
+                    <!-- Текст песни -->
+                    <ui:Button x:Name="LyricsToggleBtn" ToolTip="Текст песни (Lyrics)" Icon="{ui:SymbolIcon DocumentText24}" Appearance="Transparent" Width="28" Height="28" Margin="0,0,2,0" Padding="0" Click="LyricsToggle_Click"/>
+
+                    <!-- Очередь -->
+                    <ui:Button x:Name="QueueToggleBtn" ToolTip="Очередь воспроизведения" Icon="{ui:SymbolIcon LineHorizontal324}" Appearance="Transparent" Width="28" Height="28" Margin="0,0,2,0" Padding="0" Click="QueueToggle_Click"/>
+
+                    <!-- Выбор WASAPI устройства -->
+                    <ui:Button x:Name="DeviceSelectBtn" ToolTip="Устройство вывода и WASAPI Exclusive" Icon="{ui:SymbolIcon Headphones24}" Appearance="Transparent" Width="28" Height="28" Margin="0,0,2,0" Padding="0" Click="DeviceSelect_Click"/>
+
+                    <!-- Громкость -->
+                    <ui:Button x:Name="MuteBtn" Icon="{ui:SymbolIcon Speaker224}" Appearance="Transparent" Width="28" Height="28" Padding="0" Click="Mute_Click"/>
+                    <Slider x:Name="VolumeSlider" Width="68" Maximum="1" Value="0.7" Margin="2,0,6,0"
+                            Style="{StaticResource FluentPlayerSlider}" ValueChanged="Volume_Changed"/>
+
+                    <!-- 🗖 Компактный режим Mini-Player -->
+                    <ui:Button x:Name="MiniPlayerBtn" Appearance="Transparent" Width="28" Height="28" Padding="0" ToolTip="Компактный мини-плеер" Click="MiniPlayerToggle_Click">
+                        <ui:SymbolIcon x:Name="MiniPlayerIcon" Symbol="PictureInPicture24" FontSize="15"/>
+                    </ui:Button>
+
+                    <!-- ⛶ Полноэкранный режим "Сейчас играет" -->
+                    <ui:Button x:Name="ExpandNowPlayingBtn" Appearance="Transparent" Width="28" Height="28" Padding="0" Margin="2,0,0,0" ToolTip="Открыть «Сейчас играет» (Во весь экран)" Click="BottomCover_Click">
+                        <ui:SymbolIcon Symbol="FullScreenMaximize24" FontSize="15"/>
+                    </ui:Button>
+
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ══ 4. ПЛАВАЮЩЕЕ УВЕДОМЛЕНИЕ (IN-APP TOAST NOTIFICATION BANNER - WINUI 3) ══ -->
+        <Border x:Name="InAppToastBorder"
+                Grid.Row="1"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Margin="0,16,24,0"
+                Width="340"
+                Background="#28282D"
+                BorderBrush="#1FFFFFFF"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="12,10"
+                Visibility="Collapsed"
+                Opacity="0"
+                IsHitTestVisible="True"
+                Cursor="Hand"
+                MouseLeftButtonUp="InAppToast_Click">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="InAppToastTranslate" X="60" Y="0"/>
+            </Border.RenderTransform>
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="20" Direction="270" ShadowDepth="4" Opacity="0.45" Color="#000000"/>
+            </Border.Effect>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="42"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="28"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Иконка или Обложка -->
+                    <Border Grid.Column="0" Width="38" Height="38" CornerRadius="6" Background="#333338" ClipToBounds="True">
+                        <Grid>
+                            <ui:SymbolIcon x:Name="InAppToastIcon" Symbol="MusicNote224" FontSize="20" Foreground="{StaticResource GrooveAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Image x:Name="InAppToastImage" Stretch="UniformToFill" Visibility="Collapsed"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- Текстовое описание -->
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0,6,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="InAppToastTitle" Text="Сейчас играет" FontWeight="Bold" FontSize="12.5" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
+                            <Border x:Name="InAppToastBadgeBorder" Margin="8,0,0,0" Padding="5,1" Background="#260086F0" CornerRadius="4" VerticalAlignment="Center">
+                                <TextBlock x:Name="InAppToastBadge" Text="FLAC 24-bit" FontSize="9" FontWeight="SemiBold" Foreground="#38E5FF"/>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock x:Name="InAppToastSubtitle" Text="Исполнитель — Название трека" FontSize="11.5" Foreground="#A0A4B4" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+
+                    <!-- Кнопка закрытия -->
+                    <ui:Button Grid.Column="2" Appearance="Transparent" Width="24" Height="24" Padding="0"
+                               HorizontalAlignment="Right" VerticalAlignment="Top"
+                               ToolTip="Закрыть уведомление" Click="CloseInAppToast_Click">
+                        <ui:SymbolIcon Symbol="Dismiss24" FontSize="12" Foreground="#888E9D"/>
+                    </ui:Button>
+                </Grid>
+
+                <!-- Индикатор времени показа -->
+                <ProgressBar x:Name="InAppToastProgress" Grid.Row="1" Height="2" Margin="0,8,0,0"
+                             Minimum="0" Maximum="100" Value="100"
+                             Foreground="{StaticResource GrooveAccentBrush}" Background="#333338" BorderThickness="0"/>
+            </Grid>
+        </Border>
+
+    </Grid>
+</ui:FluentWindow>

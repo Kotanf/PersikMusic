@@ -1,0 +1,20 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+	<TargetFramework>net11.0</TargetFramework>
+	<Nullable>enable</Nullable>
+	<ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+	<PackageReference Include="AWSSDK.S3" Version="4.1.2.1" />
+	<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
+	<PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+	<PackageReference Include="MongoDB.Driver" Version="3.14.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+	<Compile Include="..\Core\SecurityHelper.cs" Link="Core\SecurityHelper.cs" />
+	<Compile Include="..\Models\Playlist.cs" Link="Models\Playlist.cs" />
+	<Compile Include="..\Models\User.cs" Link="Models\User.cs" />
+  </ItemGroup>
+</Project>

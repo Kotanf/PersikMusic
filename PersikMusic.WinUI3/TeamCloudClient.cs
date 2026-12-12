@@ -1,0 +1,108 @@
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using PersikMusic.Models;
+
+namespace PersikMusic.WinUI3;
+
+internal sealed class TeamCloudClient
+{
+    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
+    {
+        Timeout = TimeSpan.FromSeconds(30)
+    };
+    private readonly Uri _baseUrl;
+    private string? _token;
+
+    private TeamCloudClient(Uri baseUrl) => _baseUrl = baseUrl;
+
+    public bool IsSignedIn => _token != null;
+
+    public static TeamCloudClient? FromEnvironment()
+    {
+        string? value = Environment.GetEnvironmentVariable("PERSIKMUSIC_API_URL")?.Trim();
+        if (string.IsNullOrEmpty(value))
+            return null;
+        if (!Uri.TryCreate(value.TrimEnd('/') + "/", UriKind.Absolute, out var url) ||
+            url.Scheme != Uri.UriSchemeHttps || url.UserInfo.Length != 0 ||
+            url.Query.Length != 0 || url.Fragment.Length != 0)
+            throw new InvalidOperationException("PERSIKMUSIC_API_URL должен быть адресом HTTPS.");
+        return new TeamCloudClient(url);
+    }
+
+    public async Task SignInAsync(string username, string password, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUrl, "api/auth/login"))
+        {
+            Content = JsonContent.Create(new { username, password })
+        };
+        using var response = await Http.SendAsync(request, token).ConfigureAwait(false);
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            throw new UnauthorizedAccessException("Доступ к облаку для этого аккаунта не подтверждён.");
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<SignInResult>(cancellationToken: token).ConfigureAwait(false);
+        _token = result?.AccessToken ?? throw new InvalidDataException("Сервер не вернул токен.");
+    }
+
+    public void SignOut() => _token = null;
+
+    public async Task<List<SongItem>> GetCatalogAsync(CancellationToken token)
+    {
+        var tracks = await GetAsync<List<CloudTrack>>("api/tracks", token).ConfigureAwait(false);
+        return (tracks ?? []).Select(track => new SongItem
+        {
+            Id = track.Id,
+            Title = track.Title,
+            Artist = track.Artist,
+            CloudPath = track.CloudPath,
+            FolderName = track.CloudPath.Contains('/') ? track.CloudPath[..track.CloudPath.LastIndexOf('/')] : string.Empty,
+            QualityBadge = Path.GetExtension(track.CloudPath).TrimStart('.').ToUpperInvariant(),
+            IsHiRes = false
+        }).ToList();
+    }
+
+    public Func<CancellationToken, Task<string>> StreamUrlProvider(string key)
+    {
+        StreamLink? cached = null;
+        var gate = new SemaphoreSlim(1);
+        return async token =>
+        {
+            await gate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                if (cached == null || cached.ExpiresAtUtc <= DateTimeOffset.UtcNow.AddMinutes(1))
+                    cached = await GetAsync<StreamLink>("api/media/stream-url?key=" + Uri.EscapeDataString(key), token).ConfigureAwait(false);
+
+                if (cached == null || !Uri.TryCreate(cached.Url, UriKind.Absolute, out var address) ||
+                    address.Scheme != Uri.UriSchemeHttps)
+                    throw new InvalidDataException("Сервер не вернул ссылку HTTPS.");
+                return address.AbsoluteUri;
+            }
+            finally
+            {
+                gate.Release();
+            }
+        };
+    }
+
+    private async Task<T?> GetAsync<T>(string relativeUrl, CancellationToken token)
+    {
+        var accessToken = _token ?? throw new UnauthorizedAccessException("Войдите в командное облако.");
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUrl, relativeUrl));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var response = await Http.SendAsync(request, token).ConfigureAwait(false);
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            if (_token == accessToken)
+                _token = null;
+            throw new UnauthorizedAccessException("Облачная сессия завершена. Войдите снова.");
+        }
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<T>(cancellationToken: token).ConfigureAwait(false);
+    }
+
+    private sealed record SignInResult(string AccessToken);
+    private sealed record CloudTrack(string Id, string Title, string Artist, string CloudPath);
+    private sealed record StreamLink(string Url, DateTimeOffset ExpiresAtUtc);
+}

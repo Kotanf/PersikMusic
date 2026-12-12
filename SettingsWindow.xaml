@@ -1,0 +1,125 @@
+<ui:FluentWindow x:Class="PersikMusic.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+        Title="Настройки — Persik Hi-Fi"
+        Width="680" Height="740"
+        WindowStartupLocation="CenterOwner"
+        WindowCornerPreference="Round"
+        FontFamily="Segoe UI Variable, Segoe UI">
+
+    <Grid Background="#101114">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar Grid.Row="0" Title="Настройки" ShowMinimize="False" ShowMaximize="False"/>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="32,20,32,24">
+                <TextBlock Text="Настройки Persik Hi-Fi" FontSize="26" FontWeight="SemiBold" Foreground="#F4F5F7"/>
+                <TextBlock Text="Конфигурация аудиофильского тракта и интеграции с Windows 11" Margin="0,4,0,24" Foreground="#8F929C" FontSize="13"/>
+
+                <!-- 1. Звуковой тракт Hi-Fi -->
+                <TextBlock Text="Звук и аудиофильский тракт (WASAPI)" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" Foreground="#FFFFFF"/>
+                <Border Background="#16181D" BorderBrush="#252830" BorderThickness="1" CornerRadius="10" Padding="18" Margin="0,0,0,20">
+                    <StackPanel>
+                        <!-- Audio Device Selector -->
+                        <TextBlock Text="Устройство вывода" Foreground="#FFFFFF" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,4"/>
+                        <TextBlock Text="Выберите звуковую карту или внешний ЦАП для прямого воспроизведения." Foreground="#8F929C" FontSize="12" Margin="0,0,0,10"/>
+                        <ComboBox x:Name="AudioDevicesCombo" Margin="0,0,0,16" DisplayMemberPath="DisplayTitle" Height="36"/>
+
+                        <!-- WASAPI Exclusive Mode -->
+                        <CheckBox x:Name="ExclusiveModeCheck" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Монопольный режим (WASAPI Exclusive)" Foreground="#FFFFFF" FontWeight="SemiBold" FontSize="13"/>
+                                <TextBlock Text="Прямой побитовый вывод в ЦАП минуя системный микшер Windows для максимальной детализации." Foreground="#8F929C" FontSize="11" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </CheckBox>
+
+                        <!-- Bit-Perfect Passthrough -->
+                        <CheckBox x:Name="BitPerfectCheck" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="Побитовая точность (Bit-Perfect Passthrough)" Foreground="#FFFFFF" FontWeight="SemiBold" FontSize="13"/>
+                                <TextBlock Text="Отключает левеллеры и фильтры, сохраняя оригинальную динамику студийных 24-bit / 32-bit float записей." Foreground="#8F929C" FontSize="11" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </CheckBox>
+                    </StackPanel>
+                </Border>
+
+                <!-- 2. Интеграция с Microsoft Windows 11 -->
+                <TextBlock Text="Интеграция с Windows 11" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" Foreground="#FFFFFF"/>
+                <Border Background="#16181D" BorderBrush="#252830" BorderThickness="1" CornerRadius="10" Padding="18" Margin="0,0,0,20">
+                    <StackPanel>
+                        <CheckBox x:Name="SmtcCheck" Margin="0,0,0,4">
+                            <StackPanel>
+                                <TextBlock Text="System Media Transport Controls (SMTC)" Foreground="#FFFFFF" FontWeight="SemiBold" FontSize="13"/>
+                                <TextBlock Text="Нативный системный оверлей Windows 11, поддержка мультимедиа-клавиш и управления с гарнитуры." Foreground="#8F929C" FontSize="11" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </CheckBox>
+                    </StackPanel>
+                </Border>
+
+                <!-- 3. Воспроизведение -->
+                <TextBlock Text="Воспроизведение" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" Foreground="#FFFFFF"/>
+                <Border Background="#16181D" BorderBrush="#252830" BorderThickness="1" CornerRadius="10" Padding="18" Margin="0,0,0,20">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="200"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="Громкость по умолчанию" Foreground="#FFFFFF" FontWeight="SemiBold" FontSize="13"/>
+                                <TextBlock x:Name="VolumeValueText" Foreground="#8F929C" FontSize="11"/>
+                            </StackPanel>
+                            <Slider x:Name="DefaultVolumeSlider" Grid.Column="1" Minimum="0" Maximum="1" VerticalAlignment="Center" ValueChanged="DefaultVolumeSlider_ValueChanged"/>
+                        </Grid>
+                        <CheckBox x:Name="ShuffleCheck" Content="Включать случайный порядок" Margin="0,0,0,10" Foreground="#FFFFFF"/>
+                        <CheckBox x:Name="RepeatCheck" Content="Повторять текущий трек" Margin="0,0,0,10" Foreground="#FFFFFF"/>
+                        <CheckBox x:Name="RememberPositionCheck" Content="Запоминать позицию прослушивания" Foreground="#FFFFFF"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 4. Кэш и локальное хранилище -->
+                <TextBlock Text="Кэш и данные" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" Foreground="#FFFFFF"/>
+                <Border Background="#16181D" BorderBrush="#252830" BorderThickness="1" CornerRadius="10" Padding="18" Margin="0,0,0,20">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="Локальный аудиокэш Hi-Fi" Foreground="#FFFFFF" FontWeight="SemiBold" FontSize="13"/>
+                                <TextBlock x:Name="CacheSizeText" Text="Загрузка размера кэша..." Foreground="#8F929C" FontSize="12" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <ui:Button Grid.Column="1" Content="Очистить кэш" Click="ClearCache_Click" Appearance="Secondary"/>
+                        </Grid>
+                        <TextBlock Text="Песни в высоком разрешении сохраняются локально для мгновенного старта и экономии трафика." Foreground="#6E7280" FontSize="11" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 5. О приложении -->
+                <TextBlock Text="О приложении" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" Foreground="#FFFFFF"/>
+                <Border Background="#16181D" BorderBrush="#252830" BorderThickness="1" CornerRadius="10" Padding="18">
+                    <StackPanel>
+                        <TextBlock Text="Persik Hi-Fi • Windows 11 Edition" FontSize="14" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                        <TextBlock x:Name="VersionText" Margin="0,4,0,0" Foreground="#8F929C" FontSize="12"/>
+                        <TextBlock Text="Разработано для кристально чистого воспроизведения FLAC 24-bit и WAV 32-bit float через WASAPI с поддержкой Mica и нативного дизайна Windows 11." Margin="0,10,0,0" FontSize="11" Foreground="#6E7280" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Bottom action buttons -->
+        <Border Grid.Row="2" Background="#0C0D0F" BorderBrush="#1C1E24" BorderThickness="0,1,0,0" Padding="24,14">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <ui:Button Content="Сохранить" Click="Save_Click" Appearance="Primary" MinWidth="110" Margin="0,0,10,0"/>
+                <ui:Button Content="Закрыть" Click="Close_Click" Appearance="Secondary" MinWidth="110"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</ui:FluentWindow>
