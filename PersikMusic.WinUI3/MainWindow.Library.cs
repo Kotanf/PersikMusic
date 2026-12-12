@@ -229,6 +229,32 @@ public sealed partial class MainWindow
             await PlayAsync(track, _visibleTracks, restorePosition: true);
     }
 
+    private void ShowTrackActions(object sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: SongItem track } button)
+            return;
+
+        var actions = new MenuFlyout();
+        var favorite = new ToggleMenuFlyoutItem { Text = "Избранное", Tag = track, IsChecked = track.IsFavorite };
+        favorite.Click += FavoriteClicked;
+        actions.Items.Add(favorite);
+        AddAction("Добавить в плейлист", AddToPlaylist);
+        if (_page == "playlists")
+            AddAction("Убрать из выбранного плейлиста", RemoveFromPlaylist);
+        if (_localPaths.ContainsKey(track.Id))
+            AddAction("Убрать локальный файл из медиатеки", RemoveLocalFile);
+        else
+            AddAction("Слова песни", ShowLyrics);
+        actions.ShowAt(button);
+
+        void AddAction(string title, RoutedEventHandler handler)
+        {
+            var item = new MenuFlyoutItem { Text = title, Tag = track };
+            item.Click += handler;
+            actions.Items.Add(item);
+        }
+    }
+
     private async void RemoveLocalFile(object sender, RoutedEventArgs args)
     {
         if (sender is not MenuFlyoutItem { Tag: SongItem track })

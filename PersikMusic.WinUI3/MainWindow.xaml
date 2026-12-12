@@ -71,17 +71,9 @@
                                             <TextBlock Text="{x:Bind Artist}" TextTrimming="CharacterEllipsis" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         </StackPanel>
                                         <Button Grid.Column="2" AutomationProperties.Name="Действия с треком"
+                                                Click="ShowTrackActions"
                                                 ToolTipService.ToolTip="Действия с треком">
                                             <SymbolIcon Symbol="More" />
-                                            <Button.Flyout>
-                                                <MenuFlyout>
-                                                    <ToggleMenuFlyoutItem Text="Избранное" Tag="{x:Bind}" IsChecked="{x:Bind IsFavorite, Mode=OneWay}" Click="FavoriteClicked" />
-                                                    <MenuFlyoutItem Text="Добавить в плейлист" Tag="{x:Bind}" Click="AddToPlaylist" />
-                                                    <MenuFlyoutItem Text="Убрать из выбранного плейлиста" Tag="{x:Bind}" Click="RemoveFromPlaylist" />
-                                                    <MenuFlyoutItem Text="Убрать локальный файл из медиатеки" Tag="{x:Bind}" Click="RemoveLocalFile" />
-                                                    <MenuFlyoutItem Text="Слова песни" Tag="{x:Bind}" Click="ShowLyrics" />
-                                                </MenuFlyout>
-                                            </Button.Flyout>
                                         </Button>
                                     </Grid>
                                 </DataTemplate>
