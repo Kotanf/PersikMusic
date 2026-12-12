@@ -138,23 +138,21 @@ namespace PersikMusic.Core.Audio
 
                 if (resp.StatusCode == HttpStatusCode.PartialContent)
                 {
-                    long total = resp.Content.Headers.ContentRange?.Length ?? 0;
-
-                    if (total <= 0)
-                    {
-                        // Сервер не сообщил общий размер: допустимо только если файл целиком влез в блок.
-                        if (data.Length < chunkSize)
-                            total = data.Length;
-                        else
-                            throw new IOException("Server did not report total content length.");
-                    }
+                    var range = resp.Content.Headers.ContentRange;
+                    if (range == null || !range.Unit.Equals("bytes", StringComparison.OrdinalIgnoreCase) ||
+                        range.Length is not long total || total <= 0 || range.From != 0 ||
+                        range.To != Math.Min(total, chunkSize) - 1 || data.Length != Math.Min(total, chunkSize))
+                        throw new IOException("Server returned an invalid initial audio range.");
 
                     var format = AudioFormatDetector.DetectFromBytes(data.AsSpan(0, Math.Min(data.Length, 1 << 20)));
                     return new HttpStreamingMediaStream(
                         urlProvider, httpClient, disposeClient, total, data, null, format, chunkSize);
                 }
 
-                // 200 OK: сервер проигнорировал Range и отдал файл целиком — работаем из памяти.
+                if (resp.StatusCode != HttpStatusCode.OK || data.Length == 0)
+                    throw new IOException("Server returned no audio.");
+
+                // A server without Range support can still return a small file in memory.
                 var fullFormat = AudioFormatDetector.DetectFromBytes(data.AsSpan(0, Math.Min(data.Length, 1 << 20)));
                 return new HttpStreamingMediaStream(
                     urlProvider, httpClient, disposeClient, data.Length, null, data, fullFormat, chunkSize);
@@ -321,7 +319,8 @@ namespace PersikMusic.Core.Audio
                             throw new IOException("Server ignored the Range request.");
 
                         var range = resp.Content.Headers.ContentRange;
-                        if (range?.From != start || range.To != end || range.Length != _length)
+                        if (range == null || !range.Unit.Equals("bytes", StringComparison.OrdinalIgnoreCase) ||
+                            range.From != start || range.To != end || range.Length != _length)
                             throw new IOException("Server returned an unexpected content range.");
                         byte[] data = await ReadLimitedAsync(resp.Content, expected, ct).ConfigureAwait(false);
                         if (data.Length != expected)
@@ -339,7 +338,11 @@ namespace PersikMusic.Core.Audio
 
                         return data;
                     }
-                    catch (OperationCanceledException)
+                    catch (OperationCanceledException ex) when (ct.IsCancellationRequested || ex.InnerException is not TimeoutException)
+                    {
+                        throw;
+                    }
+                    catch (UnauthorizedAccessException)
                     {
                         throw;
                     }
@@ -371,11 +374,23 @@ namespace PersikMusic.Core.Audio
 
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
-            await using var stream = await content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+            try
+            {
+                return await ReadLimitedBodyAsync(content, maximumBytes, contentLength, timeout.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (!token.IsCancellationRequested && timeout.IsCancellationRequested)
+            {
+                throw new TimeoutException("Timed out reading the audio response.", ex);
+            }
+        }
+
+        private static async Task<byte[]> ReadLimitedBodyAsync(HttpContent content, int maximumBytes, long? contentLength, CancellationToken token)
+        {
+            await using var stream = await content.ReadAsStreamAsync(token).ConfigureAwait(false);
             if (contentLength is >= 0)
             {
                 var result = new byte[(int)contentLength.Value];
-                await stream.ReadExactlyAsync(result, timeout.Token).ConfigureAwait(false);
+                await stream.ReadExactlyAsync(result, token).ConfigureAwait(false);
                 return result;
             }
 
@@ -385,7 +400,7 @@ namespace PersikMusic.Core.Audio
                 using var buffer = new MemoryStream();
                 while (true)
                 {
-                    int count = await stream.ReadAsync(rented.AsMemory(), timeout.Token).ConfigureAwait(false);
+                    int count = await stream.ReadAsync(rented.AsMemory(), token).ConfigureAwait(false);
                     if (count == 0)
                         return buffer.ToArray();
                     if (buffer.Length + count > maximumBytes)

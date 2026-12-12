@@ -185,7 +185,7 @@ public sealed partial class MainWindow
         CloudButton.IsEnabled = false;
         try
         {
-            if (_teamCloud == null && string.IsNullOrWhiteSpace(AppSecrets.S3Endpoint))
+            if (_teamCloud == null && !audio.HasDirectStorage)
             {
                 ShowNotice("Укажите адрес командного API или подключите своё хранилище S3.", InfoBarSeverity.Warning);
                 return;
@@ -202,7 +202,7 @@ public sealed partial class MainWindow
             GenerateWave();
             UpdateTrackList();
         }
-        catch (OperationCanceledException) when (_closed) { }
+        catch (OperationCanceledException) { }
         catch (UnauthorizedAccessException ex)
         {
             if (!_closed)
@@ -229,7 +229,7 @@ public sealed partial class MainWindow
             await PlayAsync(track, _visibleTracks, restorePosition: true);
     }
 
-    private void RemoveLocalFile(object sender, RoutedEventArgs args)
+    private async void RemoveLocalFile(object sender, RoutedEventArgs args)
     {
         if (sender is not MenuFlyoutItem { Tag: SongItem track })
             return;
@@ -249,6 +249,8 @@ public sealed partial class MainWindow
         AppSettingsService.Save(_settings);
         GenerateWave();
         UpdateTrackList();
+        if ((_pending ?? _current) is { } active && IdComparer.Equals(active.Id, track.Id))
+            await StopAndClearPlaybackAsync();
     }
 
     private async void FavoriteClicked(object sender, RoutedEventArgs args)
@@ -390,7 +392,9 @@ public sealed partial class MainWindow
 
         try
         {
-            var text = await audio.GetLyricsForSongAsync(track.CloudPath, track.Title, _lifetime.Token);
+            var text = _teamCloud is { } cloud
+                ? await cloud.GetLyricsAsync(track.CloudPath, _lifetime.Token)
+                : await audio.GetLyricsForSongAsync(track.CloudPath, track.Title, _lifetime.Token);
             if (_closed)
                 return;
 
@@ -403,7 +407,15 @@ public sealed partial class MainWindow
             var lyrics = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
             await CreateDialog(track.Title, new ScrollViewer { Content = lyrics, MaxHeight = 440 }).ShowAsync();
         }
-        catch (OperationCanceledException) when (_closed) { }
+        catch (OperationCanceledException) { }
+        catch (UnauthorizedAccessException ex)
+        {
+            if (!_closed)
+            {
+                ShowNotice(ex.Message, InfoBarSeverity.Warning);
+                UpdateCloudAccount();
+            }
+        }
         catch (Exception ex)
         {
             if (!_closed)

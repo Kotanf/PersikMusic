@@ -6,9 +6,6 @@
 		<UseWPF>true</UseWPF>
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
-		<Version>2.5.0-rc1</Version>
-		<AssemblyVersion>2.5.0.0</AssemblyVersion>
-		<FileVersion>2.5.0.0</FileVersion>
 		<Product>Persik Groove Music</Product>
 		<Description>Modern Groove Music Player for Windows 10 &amp; 11 with Hi-Fi Bit-Perfect Engine, Dolby Atmos, and AI Editorial Covers.</Description>
 		<Copyright>Persik Music Team</Copyright>

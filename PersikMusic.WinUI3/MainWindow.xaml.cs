@@ -21,6 +21,7 @@ public sealed partial class MainWindow : Window
     private readonly CancellationTokenSource _lifetime = new();
     private PersikMusicService? _audio;
     private TeamCloudClient? _teamCloud;
+    private bool _teamCloudConfigInvalid;
     private User? _user;
     private CancellationTokenSource? _playRequest;
     private List<SongItem> _queue = [];
@@ -88,28 +89,37 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            _audio = new PersikMusicService();
+            _teamCloud = TeamCloudClient.FromEnvironment();
+            CloudAccountButton.Visibility = ShowWhen(_teamCloud != null);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _teamCloudConfigInvalid = true;
+            ShowNotice(ex.Message, InfoBarSeverity.Error);
+        }
+
+        try
+        {
+            try
+            {
+                _audio = new PersikMusicService(enableDirectStorage: _teamCloud == null && !_teamCloudConfigInvalid);
+            }
+            catch (Exception ex) when (ex is ArgumentException or System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
+            {
+                _audio = new PersikMusicService(enableDirectStorage: false);
+                ShowError("Проверьте настройки S3. Локальные файлы доступны.", ex);
+            }
             _audio.TrackEnded += OnTrackEnded;
             _audio.PlaybackError += OnPlaybackError;
             _audio.SetVolume((float)(VolumeSlider.Value / 100));
             _audio.SetOutputDevice(_settings.AudioDeviceId, _settings.ExclusiveAudioMode);
-            _audio.ApplyDspPreset(_settings.DspPreset);
+            _audio.ApplyDspPreset((PresetPicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "off");
             ConnectMediaControls();
             _timer.Start();
         }
         catch (Exception ex)
         {
             ShowError("Не удалось инициализировать аудиодвижок.", ex);
-        }
-
-        try
-        {
-            _teamCloud = TeamCloudClient.FromEnvironment();
-            CloudAccountButton.Visibility = ShowWhen(_teamCloud != null);
-        }
-        catch (InvalidOperationException ex)
-        {
-            ShowNotice(ex.Message, InfoBarSeverity.Error);
         }
 
         if (_launchFiles.Count > 0)
@@ -143,7 +153,7 @@ public sealed partial class MainWindow : Window
             ?? devices.FirstOrDefault(device => device.IsDefault);
         _loadingDevices = false;
 
-        if (_audio != null && _teamCloud == null && !string.IsNullOrWhiteSpace(AppSecrets.S3Endpoint))
+        if (_audio?.HasDirectStorage == true)
             await LoadCloudAsync();
     }
 
@@ -154,6 +164,8 @@ public sealed partial class MainWindow : Window
 
         SavePosition();
         SamplePlayback();
+        if (queue != null)
+            _queue = [.. queue];
         _playRequest?.Cancel();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _playRequest = request;
@@ -175,9 +187,6 @@ public sealed partial class MainWindow : Window
 
             _current = track;
             ResetPlaybackSample();
-            if (queue != null)
-                _queue = [.. queue];
-
             if (restorePosition && _settings.RememberPosition &&
                 _settings.ResumePositions.TryGetValue(track.Id, out double seconds) &&
                 seconds > 0 && seconds < audio.TotalTime.TotalSeconds - 2)
@@ -198,6 +207,7 @@ public sealed partial class MainWindow : Window
             if (!token.IsCancellationRequested)
             {
                 _current = null;
+                Cover.Source = null;
                 ShowNotice(ex.Message, InfoBarSeverity.Warning);
                 UpdateCloudAccount();
             }
@@ -239,6 +249,11 @@ public sealed partial class MainWindow : Window
         }
 
         int index = _queue.FindIndex(track => IdComparer.Equals(track.Id, anchor.Id));
+        if (index < 0)
+        {
+            await PlayAsync(step < 0 ? _queue[^1] : _queue[0]);
+            return;
+        }
         int next = index + step;
         if (step > 0 && _settings.Shuffle && _queue.Count > 1 && index >= 0)
             next = (index + Random.Shared.Next(1, _queue.Count)) % _queue.Count;
@@ -274,9 +289,9 @@ public sealed partial class MainWindow : Window
     {
         if (_audio?.IsPlaying() == true)
         {
+            SamplePlayback();
             _audio.Pause();
             SavePosition();
-            SamplePlayback();
             UpdatePlayer();
         }
         else
@@ -285,6 +300,19 @@ public sealed partial class MainWindow : Window
 
     private async void PreviousClicked(object sender, RoutedEventArgs args) => await MoveAsync(-1);
     private async void NextClicked(object sender, RoutedEventArgs args) => await MoveAsync(1);
+
+    private async Task StopAndClearPlaybackAsync()
+    {
+        if (_audio is not { } audio)
+            return;
+        SamplePlayback();
+        _playRequest?.Cancel();
+        _current = null;
+        Cover.Source = null;
+        await Task.Run(audio.Stop);
+        if (!_closed)
+            UpdatePlayer();
+    }
 
     private void OnTrackEnded(object? sender, EventArgs args)
     {
@@ -340,9 +368,10 @@ public sealed partial class MainWindow : Window
     private void UpdatePlayer()
     {
         var track = _pending ?? _current;
-        bool playing = _pending == null && _audio?.IsPlaying() == true;
-        TimeSpan position = _pending == null ? _audio?.CurrentTime ?? TimeSpan.Zero : TimeSpan.Zero;
-        TimeSpan duration = _pending == null ? _audio?.TotalTime ?? TimeSpan.Zero : TimeSpan.Zero;
+        bool readyToPlay = _current != null && _pending == null;
+        bool playing = readyToPlay && _audio?.IsPlaying() == true;
+        TimeSpan position = readyToPlay ? _audio?.CurrentTime ?? TimeSpan.Zero : TimeSpan.Zero;
+        TimeSpan duration = readyToPlay ? _audio?.TotalTime ?? TimeSpan.Zero : TimeSpan.Zero;
         NowTitle.Text = track?.Title ?? "Выберите трек";
         NowArtist.Text = track?.Artist ?? string.Empty;
         PlayerLabel.Text = _pending != null ? $"Загрузка · {track?.Title}" : track?.Title ?? "Ничего не играет";

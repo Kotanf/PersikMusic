@@ -9,6 +9,16 @@ namespace PersikMusic.Tests;
 public sealed class MigrationRegressionTests
 {
     [TestMethod]
+    public async Task DisablingDirectStorageSkipsInvalidStorageConfiguration()
+    {
+        var config = new S3Config { Endpoint = "https://not a host", Bucket = "media", Region = "ru-central1" };
+        using var audio = new PersikMusicService(config, enableDirectStorage: false);
+
+        Assert.IsFalse(audio.HasDirectStorage);
+        Assert.IsEmpty(await audio.GetSongsFromFolder("ALL"));
+    }
+
+    [TestMethod]
     public async Task DuplicateProfileAndQuickLoginCannotReplacePassword()
     {
         string store = Path.Combine(Path.GetTempPath(), $"persik-test-{Guid.NewGuid():N}.json");

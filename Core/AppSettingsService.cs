@@ -54,6 +54,7 @@ namespace PersikMusic.Core
 
         public static void Save(AppSettings settings)
         {
+            string temporary = SettingsFile + $".{Guid.NewGuid():N}.tmp";
             try
             {
                 Directory.CreateDirectory(SettingsFolder);
@@ -61,11 +62,20 @@ namespace PersikMusic.Core
                 {
                     WriteIndented = true
                 });
-                File.WriteAllText(SettingsFile, json);
+                File.WriteAllText(temporary, json);
+                File.Move(temporary, SettingsFile, overwrite: true);
             }
             catch
             {
                 // Не блокируем UI из-за настроек
+            }
+            finally
+            {
+                try { File.Delete(temporary); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    System.Diagnostics.Trace.TraceError(ex.Message);
+                }
             }
         }
     }

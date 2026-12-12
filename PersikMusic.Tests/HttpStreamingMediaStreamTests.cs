@@ -16,10 +16,12 @@ namespace PersikMusic.Tests
         private sealed class MockHttpHandler : HttpMessageHandler
         {
             private readonly byte[] _payload;
+            private readonly bool _shiftInitialRange;
 
-            public MockHttpHandler(byte[] payload)
+            public MockHttpHandler(byte[] payload, bool shiftInitialRange = false)
             {
                 _payload = payload;
+                _shiftInitialRange = shiftInitialRange;
             }
 
             protected override HttpResponseMessage Send(
@@ -39,6 +41,8 @@ namespace PersikMusic.Tests
                     long from = range.From ?? 0;
                     long to = range.To ?? (_payload.Length - 1);
                     to = Math.Min(to, _payload.Length - 1);
+                    if (from == 0 && _shiftInitialRange)
+                        from = 1;
 
                     int length = (int)(to - from + 1);
                     byte[] slice = new byte[length];
@@ -55,6 +59,15 @@ namespace PersikMusic.Tests
 
                 return Task.FromResult(response);
             }
+        }
+
+        [TestMethod]
+        public async Task HttpStreamingMediaStream_RejectsInitialRangeStartingAtWrongOffset()
+        {
+            using var client = new HttpClient(new MockHttpHandler(new byte[128 * 1024], shiftInitialRange: true));
+
+            await Assert.ThrowsExactlyAsync<IOException>(() => HttpStreamingMediaStream.CreateAsync(
+                () => "https://stream.persik.local/track.psc", client));
         }
 
         [TestMethod]

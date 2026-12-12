@@ -19,12 +19,10 @@ public sealed partial class MainWindow
         cloud.SignOut();
         UpdateCloudAccount();
         _cloudTracks.Clear();
-        _queue.RemoveAll(track => !_localPaths.ContainsKey(track.Id));
-        if ((_pending ?? _current) is { } playing && !_localPaths.ContainsKey(playing.Id) && _audio is { } audio)
+        _queue.RemoveAll(track => track.CloudPath.Length > 0);
+        if ((_pending ?? _current) is { } playing && playing.CloudPath.Length > 0)
         {
-            _playRequest?.Cancel();
-            _current = null;
-            await Task.Run(audio.Stop);
+            await StopAndClearPlaybackAsync();
             if (_closed) return;
         }
         UpdateFolders();

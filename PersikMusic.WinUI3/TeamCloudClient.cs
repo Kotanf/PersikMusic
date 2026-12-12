@@ -13,7 +13,7 @@ internal sealed class TeamCloudClient
         Timeout = TimeSpan.FromSeconds(30)
     };
     private readonly Uri _baseUrl;
-    private string? _token;
+    private volatile string? _token;
 
     private TeamCloudClient(Uri baseUrl) => _baseUrl = baseUrl;
 
@@ -42,7 +42,9 @@ internal sealed class TeamCloudClient
             throw new UnauthorizedAccessException("Доступ к облаку для этого аккаунта не подтверждён.");
         response.EnsureSuccessStatusCode();
         var result = await response.Content.ReadFromJsonAsync<SignInResult>(cancellationToken: token).ConfigureAwait(false);
-        _token = result?.AccessToken ?? throw new InvalidDataException("Сервер не вернул токен.");
+        _token = result?.AccessToken is { Length: > 0 } accessToken
+            ? accessToken
+            : throw new InvalidDataException("Сервер не вернул токен.");
     }
 
     public void SignOut() => _token = null;
@@ -64,6 +66,7 @@ internal sealed class TeamCloudClient
 
     public Func<CancellationToken, Task<string>> StreamUrlProvider(string key)
     {
+        string session = GetSession();
         StreamLink? cached = null;
         var gate = new SemaphoreSlim(1);
         return async token =>
@@ -71,8 +74,10 @@ internal sealed class TeamCloudClient
             await gate.WaitAsync(token).ConfigureAwait(false);
             try
             {
+                EnsureCurrentSession(session);
                 if (cached == null || cached.ExpiresAtUtc <= DateTimeOffset.UtcNow.AddMinutes(1))
-                    cached = await GetAsync<StreamLink>("api/media/stream-url?key=" + Uri.EscapeDataString(key), token).ConfigureAwait(false);
+                    cached = await GetAsync<StreamLink>("api/media/stream-url?key=" + Uri.EscapeDataString(key), token, session)
+                        .ConfigureAwait(false);
 
                 if (cached == null || !Uri.TryCreate(cached.Url, UriKind.Absolute, out var address) ||
                     address.Scheme != Uri.UriSchemeHttps)
@@ -86,23 +91,49 @@ internal sealed class TeamCloudClient
         };
     }
 
-    private async Task<T?> GetAsync<T>(string relativeUrl, CancellationToken token)
+    public async Task<string?> GetLyricsAsync(string trackKey, CancellationToken token)
     {
-        var accessToken = _token ?? throw new UnauthorizedAccessException("Войдите в командное облако.");
+        string session = GetSession();
+        foreach (string extension in new[] { ".lrc", ".txt" })
+        {
+            string key = Path.ChangeExtension(trackKey, extension);
+            var result = await GetAsync<LyricsResult>("api/media/lyrics?key=" + Uri.EscapeDataString(key), token, session)
+                .ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(result?.Text))
+                return result.Text;
+        }
+        return null;
+    }
+
+    private string GetSession() => _token ?? throw new UnauthorizedAccessException("Войдите в командное облако.");
+
+    private void EnsureCurrentSession(string accessToken)
+    {
+        if (!ReferenceEquals(_token, accessToken))
+            throw new OperationCanceledException("Облачная сессия изменилась.");
+    }
+
+    private async Task<T?> GetAsync<T>(string relativeUrl, CancellationToken token, string? session = null)
+    {
+        var accessToken = session ?? GetSession();
+        EnsureCurrentSession(accessToken);
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUrl, relativeUrl));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         using var response = await Http.SendAsync(request, token).ConfigureAwait(false);
+        EnsureCurrentSession(accessToken);
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
-            if (_token == accessToken)
-                _token = null;
+            Interlocked.CompareExchange(ref _token, null, accessToken);
             throw new UnauthorizedAccessException("Облачная сессия завершена. Войдите снова.");
         }
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<T>(cancellationToken: token).ConfigureAwait(false);
+        var result = await response.Content.ReadFromJsonAsync<T>(cancellationToken: token).ConfigureAwait(false);
+        EnsureCurrentSession(accessToken);
+        return result;
     }
 
     private sealed record SignInResult(string AccessToken);
     private sealed record CloudTrack(string Id, string Title, string Artist, string CloudPath);
     private sealed record StreamLink(string Url, DateTimeOffset ExpiresAtUtc);
+    private sealed record LyricsResult(string? Text);
 }

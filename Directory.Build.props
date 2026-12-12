@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <Version>10.0.1010</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+</Project>

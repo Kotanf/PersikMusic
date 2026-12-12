@@ -235,8 +235,10 @@ namespace PersikMusic.Services
             return null;
         }
 
-        public PersikMusicService(S3Config? config = null)
+        public PersikMusicService(S3Config? config = null, bool enableDirectStorage = true)
         {
+            if (!enableDirectStorage)
+                return;
             string configuredBucket = string.IsNullOrWhiteSpace(config?.Bucket)
                 ? AppSecrets.S3Bucket
                 : config.Bucket.Trim();
@@ -265,7 +267,8 @@ namespace PersikMusic.Services
                 }
                 if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var serviceUri) ||
                     (serviceUri.Scheme != Uri.UriSchemeHttp &&
-                    serviceUri.Scheme != Uri.UriSchemeHttps))
+                    serviceUri.Scheme != Uri.UriSchemeHttps) ||
+                    serviceUri.UserInfo.Length != 0 || serviceUri.Query.Length != 0 || serviceUri.Fragment.Length != 0)
                 {
                     throw new ArgumentException(
                         $"Некорректный S3 endpoint: {endpoint}",
@@ -291,6 +294,8 @@ namespace PersikMusic.Services
             _s3Client = s3Client;
             _anonymousAccess = anonymousAccess;
         }
+
+        public bool HasDirectStorage => _s3Client != null;
 
         /// <summary>
         /// Ключи из конфигурации → переменные AWS_* → анонимный доступ.
@@ -688,6 +693,7 @@ namespace PersikMusic.Services
                             streamUrlProvider ?? (_ => Task.FromResult(GetPresignedUrl(objectKey, 60))),
                             cancellationToken: cts.Token).ConfigureAwait(false);
                         activeHttpStream = httpStream;
+                        using var cancelStartupRead = cts.Token.Register(httpStream.CancelPendingReads);
                         detectedFormat = httpStream.FormatInfo;
                         string originHint = "stream" + (detectedFormat.PreferredExtension ?? ".flac");
                         string mimeType = detectedFormat.MimeType;
@@ -699,7 +705,8 @@ namespace PersikMusic.Services
                             originHint);
                         break;
                     }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    catch (Exception ex) when (ex is not (OperationCanceledException or UnauthorizedAccessException) ||
+                        ex is OperationCanceledException { InnerException: TimeoutException } && !cts.IsCancellationRequested)
                     {
                         lastException = ex;
                         reader?.Dispose();
@@ -794,7 +801,7 @@ namespace PersikMusic.Services
                 {
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (cts.IsCancellationRequested)
             {
                 // Запрос отменен более новым треком: очищаем ТОЛЬКО локально созданные ресурсы этой генерации
                 if (output != null)
@@ -849,6 +856,8 @@ namespace PersikMusic.Services
                     if (ReferenceEquals(_playCts, cts))
                     {
                         _playCts = null;
+                        if (!_disposed && generation == _generation)
+                            _suppressTrackEnded = false;
                     }
                 }
                 try { cts.Dispose(); } catch { }
