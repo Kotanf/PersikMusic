@@ -452,7 +452,11 @@
                             <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
                                 <Button Content="−15 с" AutomationProperties.Name="Назад на 15 секунд" Click="Rewind15" IsEnabled="{Binding IsEnabled, ElementName=SeekSlider}" />
                                 <RatingControl x:Name="Stars" MaxRating="5" IsClearEnabled="True" VerticalAlignment="Center"
-                                               AutomationProperties.Name="Моя оценка песни" ValueChanged="RatingChanged" />
+                                               AutomationProperties.Name="Моя оценка песни" />
+                                <Button x:Name="ClearStars" Click="ClearRating" Style="{StaticResource SubtleButtonStyle}"
+                                        AutomationProperties.Name="Убрать оценку" ToolTipService.ToolTip="Убрать оценку">
+                                    <FontIcon FontSize="12" Glyph="&#xE711;" />
+                                </Button>
                                 <Button Content="+15 с" AutomationProperties.Name="Вперёд на 15 секунд" Click="Forward15" IsEnabled="{Binding IsEnabled, ElementName=SeekSlider}" />
                             </StackPanel>
                             <Grid x:Name="Meters" Width="258" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">

@@ -33,6 +33,7 @@ public sealed partial class MainWindow
     private void InitializeListeningOptions()
     {
         _settings.SongRatings ??= new();
+        Stars.RegisterPropertyChangedCallback(RatingControl.ValueProperty, RatingChanged);
         _settings.FadeSeconds = TransitionProvider.ClampDuration(_settings.FadeSeconds);
         FadeLength.Value = _settings.FadeSeconds;
         FadeLength.Header = $"Длительность · {FadeLength.Value:0.#} с";
@@ -102,14 +103,20 @@ public sealed partial class MainWindow
         Stars.IsEnabled = track != null && _pending == null;
         int rating = track == null ? 0 : Ratings.GetValueOrDefault(track.Id);
         double value = rating is >= 1 and <= 5 ? rating : -1;
+        ClearStars.IsEnabled = value > 0 && Stars.IsEnabled;
         if (Stars.Value != value) Stars.Value = value;
         _syncRating = false;
     }
 
-    private void RatingChanged(RatingControl sender, object args)
+    private void ClearRating(object sender, RoutedEventArgs args)
+    {
+        if (_current != null && _pending == null) Rate(_current, 0);
+    }
+
+    private void RatingChanged(DependencyObject sender, DependencyProperty property)
     {
         if (!_syncRating && _ready && _current != null && _pending == null)
-            Rate(_current, (int)sender.Value);
+            Rate(_current, (int)Stars.Value);
     }
 
     private void Rate(SongItem track, int rating)
