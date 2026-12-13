@@ -61,4 +61,52 @@ public sealed class MusicListTests
         Assert.AreEqual(Local, result.Single());
         Assert.AreEqual(0, radio.ContinueQueue(Local, [Cloud, Local], [Cloud, Local], new HashSet<string>()).Count);
     }
+
+    [TestMethod]
+    public void TransitionDurationIsBoundedAndShortSongsAreProtected()
+    {
+        Assert.AreEqual(1.5, Core.Audio.TransitionProvider.ClampDuration(double.NaN));
+        Assert.AreEqual(.5, Core.Audio.TransitionProvider.ClampDuration(-1));
+        Assert.AreEqual(10d, Core.Audio.TransitionProvider.ClampDuration(60));
+        Assert.IsFalse(Core.Audio.TransitionProvider.IsDue(5, 1, 10));
+        Assert.IsFalse(Core.Audio.TransitionProvider.IsDue(8, 5, 10));
+        Assert.IsTrue(Core.Audio.TransitionProvider.IsDue(8, 4, 10));
+        Assert.IsFalse(Core.Audio.TransitionProvider.IsDue(180, 6, 3));
+        Assert.IsTrue(Core.Audio.TransitionProvider.IsDue(180, 6, 7));
+    }
+
+    [TestMethod]
+    public void DjSkipsLowRatingsHiddenAndQueuedSongs()
+    {
+        var tracks = Enumerable.Range(1, 32).Select(i => new SongItem { Id = i.ToString(), Title = $"Song {i}" }).ToList();
+        var service = new PersikMusic.Services.AiPlaylistService();
+        var set = service.BuildDjSet(tracks[0], tracks, [tracks[1]], new HashSet<string>{"3"},
+            new Dictionary<string,int>{{"4", 1},{"5", 2}}, [], []);
+        Assert.AreEqual(12, set.Select(t => t.Id).Distinct().Count());
+        Assert.IsFalse(set.Any(t => int.Parse(t.Id) <= 5));
+    }
+
+    [TestMethod]
+    public void RatedRequestsUseOnlyHighRatings()
+    {
+        var service = new PersikMusic.Services.AiPlaylistService();
+        var tracks = service.BuildPromptQueue("С высокой оценкой", [Cloud, Local], [], [],
+            ratings: new Dictionary<string,int>{{Cloud.Id, 5},{Local.Id, 3}});
+        Assert.AreEqual(Cloud, tracks.Single());
+    }
+
+    [TestMethod]
+    public async Task AlbumPersistsCoverAndOrderAcrossRestart()
+    {
+        string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"album-{Guid.NewGuid():N}.json");
+        try
+        {
+            var client = new Core.Networking.BackendApiClient(path);
+            await client.CreatePlaylistWithTracksAsync("Альбом", ["a","b"], artwork:"Aurora");
+            var list = (await new Core.Networking.BackendApiClient(path).GetPlaylistsAsync()).Single();
+            Assert.AreEqual("Aurora", list.Artwork);
+            CollectionAssert.AreEqual(new[] {"a","b"},list.SongIds);
+        }
+        finally { System.IO.File.Delete(path); }
+    }
 }

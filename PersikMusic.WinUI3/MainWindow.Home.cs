@@ -22,7 +22,7 @@ public sealed partial class MainWindow
     private void AnimateEntry(FrameworkElement element)
     {
         _entryAnimation?.Stop();
-        if (!_uiSettings.AnimationsEnabled)
+        if (!MotionAllowed)
             return;
 
         element.RenderTransform = new TranslateTransform();

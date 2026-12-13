@@ -51,7 +51,7 @@ namespace PersikMusic.Services
             HashSet<string> favoriteIds,
             List<string> recentIds,
             string mood = "all",
-            IReadOnlyDictionary<string, int>? plays = null)
+            IReadOnlyDictionary<string, int>? plays = null, IReadOnlyDictionary<string, int>? ratings = null)
         {
             if (allTracks == null || allTracks.Count == 0)
                 return new List<SongItem>();
@@ -77,6 +77,8 @@ namespace PersikMusic.Services
 
                 if (favoriteIds.Contains(song.Id))
                     score += 55.0;
+                if (ratings != null && ratings.TryGetValue(song.Id, out int stars) && stars is >= 1 and <= 5)
+                    score += (stars - 3) * 24;
 
                 if (favoriteArtists.Contains(song.Artist))
                     score += 35.0;
@@ -154,7 +156,7 @@ namespace PersikMusic.Services
 
         public List<SongItem> BuildPromptQueue(string description, IEnumerable<SongItem> catalog,
             HashSet<string> favoriteIds, List<string> recentIds, int limit = 20,
-            IReadOnlyDictionary<string, int>? plays = null)
+            IReadOnlyDictionary<string, int>? plays = null, IReadOnlyDictionary<string, int>? ratings = null)
         {
             string query = description.ToLowerInvariant().Replace('ё', 'е');
             bool Has(params string[] terms) => terms.Any(term => query.Contains(term, StringComparison.Ordinal));
@@ -177,6 +179,8 @@ namespace PersikMusic.Services
             if (Has("не слушал", "открытия", "unheard"))
                 available = available.Where(t => !(plays?.GetValueOrDefault(t.Id) > 0));
 
+            if (Has("высокой оцен", "лучшие оцен", "4 и 5", "top rated"))
+                available = available.Where(t => ratings?.GetValueOrDefault(t.Id) is 4 or 5);
             var tracks = available.ToList();
             string mood = Has("фокус", "учеб", "работы", "концентрац", "focus", "study") ? "focus"
                 : Has("спокой", "вечер", "chill") ? "chill"
@@ -184,8 +188,23 @@ namespace PersikMusic.Services
             string text = string.Join(" ", query.Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 .Where(word => word.Length > 2 && word is not ("музыка" or "музыку" or "песни" or "для" or "подборка" or "плейлист" or "треки" or "облака")));
             var matches = mood == "all" ? SmartSearch(text, tracks) : [];
-            return matches.Concat(GenerateMyWaveQueue(tracks, favoriteIds, recentIds, mood, plays))
+            return matches.Concat(GenerateMyWaveQueue(tracks, favoriteIds, recentIds, mood, plays, ratings))
                 .DistinctBy(track => track.Id, StringComparer.Ordinal).Take(limit).ToList();
+        }
+
+        public List<SongItem> BuildDjSet(SongItem seed, IEnumerable<SongItem> catalog,
+            IEnumerable<SongItem> queue, IReadOnlySet<string> hidden, IReadOnlyDictionary<string,int> ratings,
+            HashSet<string> favorites, List<string> recent)
+        {
+            var skip = queue.Select(t => t.Id).ToHashSet(StringComparer.Ordinal);
+            skip.Add(seed.Id);
+            var pool = catalog.Where(t => !skip.Contains(t.Id) && !hidden.Contains(t.Id)
+                && ratings.GetValueOrDefault(t.Id) is not (1 or 2)).DistinctBy(t => t.Id).ToList();
+            var ranked = GenerateMyWaveQueue(pool, favorites, recent, ratings: ratings);
+            var preferred = ranked.Take(12).ToList();
+            if (preferred.Count < 2) return preferred;
+            var first = FindSimilarTracks(seed, preferred.Take(4), 1).First();
+            return OrderMix(preferred.Prepend(first));
         }
 
         public List<SongItem> ContinueQueue(SongItem current, IEnumerable<SongItem> catalog,

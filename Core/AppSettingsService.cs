@@ -9,6 +9,13 @@ namespace PersikMusic.Core
         public float DefaultVolume { get; set; } = 0.7f;
         public bool SendDiagnostics { get; set; } = true;
         public bool SmoothTransitions { get; set; } = true;
+        public double FadeSeconds { get; set; } = 1.5;
+        public bool DjEnabled { get; set; }
+        public bool ReduceMotion { get; set; }
+        public bool LargePlayerText { get; set; }
+        public bool AnnounceTracks { get; set; }
+        public bool HideMeters { get; set; }
+        public Dictionary<string, Dictionary<string, int>> SongRatings { get; set; } = new();
         public bool ContinueRadio { get; set; }
         public Dictionary<string, HashSet<string>> HiddenRecommendations { get; set; } = new();
         public bool Shuffle { get; set; }

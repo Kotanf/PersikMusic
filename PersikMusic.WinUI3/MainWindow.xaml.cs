@@ -50,10 +50,12 @@ public sealed partial class MainWindow : Window
             Navigation.Visibility = PlayerBar.Visibility = ShowWhen(!mini);
             CompactPlayer.Visibility = ShowWhen(mini);
             UpdateMeterState();
+            RefreshCoverMotion();
             if (mini) AnimateEntry(CompactPlayer);
         };
 
         _settings.HiddenRecommendations ??= new();
+        InitializeListeningOptions();
         _settings.LocalTrackPaths ??= [];
         _settings.GuestFavorites ??= [];
         _settings.RecentTrackIds ??= [];
@@ -91,6 +93,7 @@ public sealed partial class MainWindow : Window
             CheckSleepTimer();
             if (_pending != null || _audio?.IsPlaying() == true || _lastPlaying)
                 UpdatePlayer();
+            PrepareDj();
             if (ShouldBlendNext()) await MoveAsync(1, ended: true);
         };
         _ready = true;
@@ -134,6 +137,7 @@ public sealed partial class MainWindow : Window
                 _audio = new PersikMusicService(enableDirectStorage: false);
                 ShowError("Проверьте настройки S3. Локальные файлы доступны.", ex);
             }
+            _audio.FadeSeconds = _settings.FadeSeconds;
             _audio.SmoothTransitions = _settings.SmoothTransitions;
             _audio.TrackEnded += OnTrackEnded;
             _audio.PlaybackError += OnPlaybackError;
@@ -199,6 +203,7 @@ public sealed partial class MainWindow : Window
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _playRequest = request;
         var token = request.Token;
+        ResetDj();
         _pending = track;
         ClearArtwork();
         UpdatePlayer();
@@ -232,6 +237,7 @@ public sealed partial class MainWindow : Window
                 UpdateTrackList();
             _ = LoadArtworkAsync(track);
             _mediaControls.UpdateMetadata(track.Title, track.Artist);
+            AnnounceTrack(track);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (UnauthorizedAccessException ex)
@@ -304,9 +310,9 @@ public sealed partial class MainWindow : Window
         else if (step > 0 && _settings.Shuffle && _queue.Count > 1)
             next = (index + Random.Shared.Next(1, _queue.Count)) % _queue.Count;
 
-        if (ended && next >= _queue.Count && _settings.ContinueRadio)
+        if (ended && next >= _queue.Count && (_settings.ContinueRadio || _settings.DjEnabled))
         {
-            var additions = _recommendations.ContinueQueue(anchor, Catalog, _queue, HiddenIds);
+            var additions = _settings.DjEnabled ? DjTracks(anchor) : _recommendations.ContinueQueue(anchor, Catalog, _queue, HiddenIds);
             _queue.AddRange(additions);
             if (_page == "queue" && additions.Count > 0) UpdateTrackList();
         }
@@ -447,6 +453,7 @@ public sealed partial class MainWindow : Window
         if (playing != _lastPlaying)
         {
             _lastPlaying = playing;
+            UpdateMeterState();
             PlayIcon.Symbol = playing ? Symbol.Pause : Symbol.Play;
             string playLabel = playing ? "Приостановить" : "Воспроизвести";
             AutomationProperties.SetName(PlayButton, playLabel);
@@ -527,6 +534,9 @@ public sealed partial class MainWindow : Window
         _closed = true;
         Windows.Media.Devices.MediaDevice.DefaultAudioRenderDeviceChanged -= DefaultOutputChanged;
         _timer.Stop();
+        _fadeSave.Stop();
+        StopCoverAnimation();
+        ResetDj();
         _sheetAnimation?.Stop();
         _meter.Stop();
         _searchDelay.Stop();

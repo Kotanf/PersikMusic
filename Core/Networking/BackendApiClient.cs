@@ -170,7 +170,7 @@ public sealed class BackendApiClient
         => CreatePlaylistWithTracksAsync(name, [], cancellationToken);
 
     public Task<Playlist> CreatePlaylistWithTracksAsync(string name, IReadOnlyList<string> trackIds,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string? artwork = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         name = name.Trim();
@@ -184,6 +184,7 @@ public sealed class BackendApiClient
                 Id = Guid.NewGuid(),
                 Name = name,
                 OwnerId = PlaylistOwnerId,
+                Artwork = artwork is "Aurora" or "Sunset" ? artwork : null,
                 SongIds = trackIds.Distinct(StringComparer.Ordinal).ToList()
             };
 

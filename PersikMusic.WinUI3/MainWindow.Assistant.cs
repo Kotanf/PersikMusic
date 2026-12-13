@@ -96,6 +96,13 @@ public sealed partial class MainWindow
         UpdateAssistantRequestControls();
     }
 
+    private async void AlbumIdea(object sender, RoutedEventArgs args)
+    {
+        if (sender is not MenuFlyoutItem { Tag: string prompt } || _assistantRequest != null || _preparingModel) return;
+        AssistantPrompt.Text = prompt;
+        await GenerateAssistantAsync();
+    }
+
     private async void AssistantExampleClicked(object sender, RoutedEventArgs args)
     {
         if (sender is Button { Tag: string prompt })
@@ -125,7 +132,7 @@ public sealed partial class MainWindow
             return;
 
         var candidates = _recommendations.BuildPromptQueue(description, RecommendationCatalog, FavoriteIds.ToHashSet(IdComparer),
-            _settings.RecentTrackIds, limit: 40, plays: ProfilePlays());
+            _settings.RecentTrackIds, limit: 40, plays: ProfilePlays(), ratings: Ratings);
         if (candidates.Count == 0)
         {
             _assistantSelection = [];
@@ -145,6 +152,8 @@ public sealed partial class MainWindow
             request.Token.ThrowIfCancellationRequested();
 
             int count = AiPlaylistService.RequestedCount(description);
+            AlbumStyle.SelectedIndex = description.Contains("работ", StringComparison.OrdinalIgnoreCase) ||
+                description.Contains("ноч", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
             _assistantDescription = description;
             _assistantSelection = selected.Concat(candidates).DistinctBy(t => t.Id, IdComparer).Take(count).ToList();
             var available = UpdateAssistantResults();
@@ -175,8 +184,10 @@ public sealed partial class MainWindow
     private List<SongItem> UpdateAssistantResults()
     {
         var tracks = AvailableAssistantTracks();
+        AlbumPreview.Source = tracks.Count == 0 ? null : Art(SelectedArt);
         AssistantResults.ItemsSource = tracks;
         AssistantResultPanel.Visibility = ShowWhen(tracks.Count > 0);
+        RefreshCoverMotion();
         return tracks;
     }
 
@@ -194,9 +205,9 @@ public sealed partial class MainWindow
     }
 
     private async void SaveAssistantSelection(object sender, RoutedEventArgs args) =>
-        await SaveSelectionAsync(_assistantDescription, AvailableAssistantTracks());
+        await SaveSelectionAsync(_assistantDescription, AvailableAssistantTracks(), SelectedArt);
 
-    private async Task SaveSelectionAsync(string description, List<SongItem> tracks)
+    private async Task SaveSelectionAsync(string description, List<SongItem> tracks, string? artwork = null)
     {
         if (tracks.Count == 0)
         {
@@ -208,11 +219,12 @@ public sealed partial class MainWindow
 
         try
         {
-            var playlist = await _profiles.CreatePlaylistWithTracksAsync(name, tracks.Select(track => track.Id).ToList());
+            var playlist = await _profiles.CreatePlaylistWithTracksAsync(name, tracks.Select(track => track.Id).ToList(), artwork: artwork);
             await LoadPlaylistsAsync(playlist.Id);
             if (_closed) return;
             Navigation.SelectedItem = PlaylistsItem;
-            ShowNotice($"Плейлист «{playlist.Name}» сохранён.", InfoBarSeverity.Success);
+            ShowNotice(artwork == null ? $"Плейлист «{playlist.Name}» сохранён." :
+                $"Альбом «{playlist.Name}» сохранён в плейлистах.", InfoBarSeverity.Success);
         }
         catch (Exception ex) when (ex is IOException or ArgumentException)
         {

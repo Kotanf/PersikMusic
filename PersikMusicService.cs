@@ -70,6 +70,12 @@ namespace PersikMusic.Services
         private Task _retirement = Task.CompletedTask;
         private CancellationTokenSource? _retirementStop;
         private bool _activeExclusive;
+        private double _fadeSeconds = 1.5;
+        public double FadeSeconds
+        {
+            get => Volatile.Read(ref _fadeSeconds);
+            set => Volatile.Write(ref _fadeSeconds, TransitionProvider.ClampDuration(value));
+        }
         public bool SmoothTransitions { get; set; }
         public bool CanOverlap => SmoothTransitions && !_activeExclusive && !ExclusiveMode;
         public bool IsPaused => _output?.PlaybackState == PlaybackState.Paused;
@@ -788,7 +794,7 @@ namespace PersikMusic.Services
                     }
                     volumeProvider.Volume = _currentVolume;
                     bool blend = overlap && IsPlaying() && _playingEndpoint?.ID == endpoint?.ID;
-                    double seconds = blend ? Math.Clamp((TotalTime - CurrentTime).TotalSeconds, .08, 1.5) : 0;
+                    double seconds = blend ? Math.Clamp((TotalTime - CurrentTime).TotalSeconds, .08, FadeSeconds) : 0;
                     if (blend) transition.StartSilent((int)(seconds * transition.WaveFormat.SampleRate));
                     PlayingDeviceName = outputName;
                     _hifiEngine = engine;

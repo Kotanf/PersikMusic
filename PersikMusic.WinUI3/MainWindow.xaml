@@ -14,6 +14,8 @@
             <KeyboardAccelerator Key="P" Modifiers="Control" Invoked="PlayerShortcut" />
             <KeyboardAccelerator Key="M" Modifiers="Control" Invoked="PlayerShortcut" />
             <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="PlayerShortcut" />
+            <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="PlayerShortcut" />
+            <KeyboardAccelerator Key="Right" Modifiers="Menu" Invoked="PlayerShortcut" />
             <KeyboardAccelerator Key="Left" Modifiers="Control,Shift" Invoked="PlayerShortcut" />
             <KeyboardAccelerator Key="Right" Modifiers="Control,Shift" Invoked="PlayerShortcut" />
         </Grid.KeyboardAccelerators>
@@ -46,6 +48,7 @@
                             <ComboBox x:Name="CollectionPicker" SelectedIndex="0" MinWidth="178" Margin="4,6"
                                       SelectionChanged="CollectionChanged" AutomationProperties.Name="Автоподборка">
                                 <ComboBoxItem Content="Все песни" Tag="all" />
+                                <ComboBoxItem Content="Оценка 4 и 5" Tag="rated" />
                                 <ComboBoxItem Content="Топ за 30 дней" Tag="top" />
                                 <ComboBoxItem Content="Давно не слушал" Tag="forgotten" />
                                 <ComboBoxItem Content="Ещё не слушал" Tag="fresh" />
@@ -68,6 +71,9 @@
                     </CommandBar>
                     <ScrollViewer x:Name="PlaylistCommands" Visibility="Collapsed" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">
                         <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Border CornerRadius="8" x:Name="PlaylistArtFrame" Visibility="Collapsed">
+                            <Image x:Name="PlaylistArt" Width="62" Height="62" Stretch="UniformToFill" />
+                        </Border>
                         <ComboBox x:Name="PlaylistPicker" DisplayMemberPath="Name" PlaceholderText="Выберите плейлист"
                                   MinWidth="170" SelectionChanged="PlaylistChanged" AutomationProperties.Name="Плейлист" />
                         <Button Content="Создать" Click="CreatePlaylist" />
@@ -191,6 +197,18 @@
                                             <Button Content="Тренировка" Tag="Энергичная музыка для тренировки" Click="AssistantExampleClicked" />
                                             <Button Content="Избранное" Tag="Подборка из избранного" Click="AssistantExampleClicked" />
                                         </StackPanel>
+                                        <DropDownButton Content="Ещё идеи для альбома">
+                                            <DropDownButton.Flyout>
+                                                <MenuFlyout>
+                                                    <MenuFlyoutItem Text="Утро без спешки" Tag="8 спокойных треков без недавних" Click="AlbumIdea" />
+                                                    <MenuFlyoutItem Text="В дороге" Tag="12 энергичных треков из облака" Click="AlbumIdea" />
+                                                    <MenuFlyoutItem Text="Сосредоточиться" Tag="10 треков для работы без недавних" Click="AlbumIdea" />
+                                                    <MenuFlyoutItem Text="Новые имена" Tag="8 песен, которые я ещё не слушал, без избранного" Click="AlbumIdea" />
+                                                    <MenuFlyoutItem Text="Лучшие оценки" Tag="10 треков с высокой оценкой" Click="AlbumIdea" />
+                                                    <MenuFlyoutItem Text="Мой вечер" Tag="6 спокойных песен из избранного" Click="AlbumIdea" />
+                                                </MenuFlyout>
+                                            </DropDownButton.Flyout>
+                                        </DropDownButton>
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                             <ProgressRing x:Name="AssistantProgress" Width="18" Height="18" Visibility="Collapsed" />
                                             <TextBlock x:Name="AssistantStatus" Grid.Column="1" TextWrapping="Wrap"
@@ -202,11 +220,22 @@
                             </Grid>
 
                             <StackPanel x:Name="AssistantResultPanel" Visibility="Collapsed" Spacing="8">
-                                <TextBlock Text="Ваша подборка" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                                    <Border CornerRadius="12">
+                                        <Image x:Name="AlbumPreview" Width="108" Height="108" Stretch="UniformToFill" />
+                                    </Border>
+                                    <StackPanel Spacing="6" VerticalAlignment="Center">
+                                        <TextBlock Text="Ваш альбом" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                        <ComboBox x:Name="AlbumStyle" SelectedIndex="0" SelectionChanged="AlbumStyleChanged" AutomationProperties.Name="ИИ-обложка альбома">
+                                            <ComboBoxItem Content="Персик на закате" Tag="Sunset" />
+                                            <ComboBoxItem Content="Северное сияние" Tag="Aurora" />
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Grid>
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button x:Name="AssistantPlayButton" Content="Слушать всё" Style="{StaticResource AccentButtonStyle}"
                                             Click="PlayAssistantSelection" />
-                                    <Button x:Name="AssistantSaveButton" Content="Сохранить плейлист" Click="SaveAssistantSelection" />
+                                    <Button x:Name="AssistantSaveButton" Content="Сохранить альбом" Click="SaveAssistantSelection" />
                                 </StackPanel>
                                 <ListView x:Name="AssistantResults" ItemTemplate="{StaticResource HomeTrackTemplate}" IsItemClickEnabled="True"
                                           SelectionMode="None" ItemClick="AssistantTrackClicked" ScrollViewer.VerticalScrollMode="Disabled"
@@ -333,15 +362,28 @@
                                 <Button x:Name="SignOutButton" Content="Выйти" Click="SignOut" />
                             </StackPanel>
                             <Button x:Name="CloudAccountButton" Visibility="Collapsed" Content="Войти в командное облако" Click="CloudAccountClicked" />
-                            <TextBlock Text="Управление" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,12,0,0" />
+                            <Expander Header="Клавиши и управление" HorizontalAlignment="Stretch">
+                                <StackPanel Spacing="8">
                             <TextBlock TextWrapping="Wrap" MaxWidth="440" Text="Ctrl+P — воспроизведение или пауза · Ctrl+M — мини-плеер · Ctrl+F — поиск · Ctrl+Shift+←/→ — смена трека" />
                             <TextBlock TextWrapping="Wrap" MaxWidth="440" Text="Перетащите аудиофайлы из Проводника в окно, чтобы добавить их в медиатеку." />
+                                    <TextBlock TextWrapping="Wrap" MaxWidth="440" Text="Ctrl+J — развернуть плеер · Esc — свернуть · Alt+←/→ — на 15 секунд назад или вперёд" />
+                                </StackPanel>
+                            </Expander>
                             <TextBlock Text="Оформление" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,12,0,0" />
                             <ComboBox x:Name="ThemePicker" Header="Тема приложения" SelectionChanged="ThemeChanged">
                                 <ComboBoxItem Content="Как в Windows" Tag="Default" />
                                 <ComboBoxItem Content="Светлая" Tag="Light" />
                                 <ComboBoxItem Content="Тёмная" Tag="Dark" />
                             </ComboBox>
+                            <Expander x:Name="AccessMenu" Header="Специальные возможности" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                <StackPanel Spacing="8">
+                                    <ToggleSwitch x:Name="ReduceMotion" Header="Уменьшить движение" Toggled="AccessChanged" />
+                                    <ToggleSwitch x:Name="BiggerText" Header="Крупный текст плеера" Toggled="AccessChanged" />
+                                    <ToggleSwitch x:Name="Announce" Header="Объявлять треки экранному диктору" Toggled="AccessChanged" />
+                                    <ToggleSwitch x:Name="NoMeters" Header="Скрыть индикаторы звука" Toggled="AccessChanged" />
+                                    <TextBlock TextWrapping="Wrap" Text="Ctrl+J раскрывает плеер. Esc сворачивает его. Анимации учитывают настройки Windows." />
+                                </StackPanel>
+                            </Expander>
                             <TextBlock Text="Звук" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,12,0,0" />
                             <ComboBox x:Name="DevicePicker" Header="Устройство вывода" DisplayMemberPath="DisplayTitle" SelectionChanged="AudioSettingsChanged" />
                             <ComboBox x:Name="PresetPicker" Header="Обработка звука" SelectionChanged="AudioSettingsChanged">
@@ -357,12 +399,16 @@
                             <TextBlock x:Name="HeadphoneDetails" TextWrapping="Wrap" MaxWidth="440" Visibility="Collapsed"
                                        Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                        AutomationProperties.LiveSetting="Polite" />
+                            <ToggleSwitch x:Name="DjToggle" Header="ИИ-диджей" Toggled="DjChanged" />
+                            <TextBlock x:Name="DjInfo" MaxWidth="420" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
                             <ToggleSwitch x:Name="RadioToggle" Header="Продолжать похожими песнями" Toggled="RadioChanged" />
                             <TextBlock Text="Когда очередь закончится, плеер подберёт до 12 новых песен из медиатеки. Таймер сна и повтор имеют приоритет."
                                        Style="{StaticResource CaptionTextBlockStyle}" MaxWidth="420" TextWrapping="Wrap" />
                             <Button x:Name="ResetHiddenButton" Click="ResetHidden" Content="Вернуть скрытые песни в рекомендации" />
-                            <ToggleSwitch x:Name="SmoothToggle" Header="Плавные переходы до 1,5 с" Toggled="SmoothChanged" />
-                            <TextBlock Text="Перекрытие треков работает в общем режиме WASAPI на одном выходе."
+                            <ToggleSwitch x:Name="SmoothToggle" Header="Плавные переходы" Toggled="SmoothChanged" />
+                            <Slider x:Name="FadeLength" Minimum="0.5" Maximum="10" StepFrequency="0.5" TickFrequency="0.5"
+                                    ValueChanged="FadeChanged" AutomationProperties.Name="Длительность перехода в секундах" />
+                            <TextBlock Text="Переходы работают в общем режиме WASAPI на одном выходе. Длительность зависит от готовности трека и оставшегося времени."
                                        Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
                             <ToggleSwitch x:Name="ExclusiveToggle" Header="Эксклюзивный WASAPI" Toggled="AudioSettingsChanged" />
                             <ToggleSwitch x:Name="MediaKeysToggle" Header="Медиаклавиши и системный плеер" Toggled="MediaKeysChanged" />
@@ -400,9 +446,16 @@
                                     <SymbolIcon Symbol="More" />
                                 </Button>
                             </StackPanel>
+                            <TextBlock x:Name="DjStatus" Visibility="Collapsed" TextWrapping="Wrap" TextAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" />
                             <TextBlock x:Name="UpNext" TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <Grid Width="258" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+                            <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
+                                <Button Content="−15 с" AutomationProperties.Name="Назад на 15 секунд" Click="Rewind15" IsEnabled="{Binding IsEnabled, ElementName=SeekSlider}" />
+                                <RatingControl x:Name="Stars" MaxRating="5" IsClearEnabled="True" VerticalAlignment="Center"
+                                               AutomationProperties.Name="Моя оценка песни" ValueChanged="RatingChanged" />
+                                <Button Content="+15 с" AutomationProperties.Name="Вперёд на 15 секунд" Click="Forward15" IsEnabled="{Binding IsEnabled, ElementName=SeekSlider}" />
+                            </StackPanel>
+                            <Grid x:Name="Meters" Width="258" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
                                 <TextBlock Text="L" Style="{StaticResource CaptionTextBlockStyle}" />
                                 <TextBlock Grid.Row="1" Text="R" Style="{StaticResource CaptionTextBlockStyle}" />
                                 <ProgressBar x:Name="LeftMeter" Grid.Column="1" Maximum="1" VerticalAlignment="Center" AutomationProperties.Name="Левый канал" />

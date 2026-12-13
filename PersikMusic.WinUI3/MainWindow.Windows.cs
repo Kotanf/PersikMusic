@@ -60,9 +60,23 @@ public sealed partial class MainWindow
                 if (SelectedResourceFolder != null) FolderPicker.SelectedIndex = 0;
                 Search.Focus(FocusState.Keyboard);
                 break;
+            case VirtualKey.Left when sender.Modifiers == VirtualKeyModifiers.Menu: SkipSeconds(-15); break;
+            case VirtualKey.Right when sender.Modifiers == VirtualKeyModifiers.Menu: SkipSeconds(15); break;
             case VirtualKey.Left: await MoveAsync(-1); break;
             case VirtualKey.Right: await MoveAsync(1); break;
         }
+    }
+
+    private void Rewind15(object sender, RoutedEventArgs args) => SkipSeconds(-15);
+    private void Forward15(object sender, RoutedEventArgs args) => SkipSeconds(15);
+
+    private void SkipSeconds(int seconds)
+    {
+        if (_closed || _pending != null || _current == null || _audio == null) return;
+        double total = _audio.TotalTime.TotalSeconds;
+        if (total <= 0) return;
+        double start = _seekDelay.IsEnabled ? SeekSlider.Value * total / 100 : _audio.CurrentTime.TotalSeconds;
+        SeekSlider.Value = Math.Clamp((start + seconds) * 100 / total, 0, 100);
     }
 
     private void FilesDragged(object sender, DragEventArgs args)

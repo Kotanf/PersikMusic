@@ -103,7 +103,7 @@ public sealed partial class MainWindow
         ArtistPicker.Visibility = ShowWhen(_page == "library");
         var selectedPlaylist = PlaylistPicker.SelectedItem as Playlist;
         var catalog = Catalog.ToList();
-        var byId = catalog.ToLookup(track => track.Id, IdComparer);
+        var byId = _page == "playlists" ? catalog.ToLookup(track => track.Id, IdComparer) : null;
         var favorites = FavoriteIds.ToHashSet(IdComparer);
 
         foreach (var track in catalog)
@@ -116,7 +116,7 @@ public sealed partial class MainWindow
         IEnumerable<SongItem> source = _page switch
         {
             "favorites" => catalog.Where(track => track.IsFavorite),
-            "playlists" => (selectedPlaylist?.SongIds ?? []).SelectMany(id => byId[id]),
+            "playlists" => (selectedPlaylist?.SongIds ?? []).SelectMany(id => byId![id]),
             "wave" => _wave,
             "queue" => _queue,
             "settings" or "home" or "recap" => [],
@@ -147,6 +147,10 @@ public sealed partial class MainWindow
                 $"В папке {prefix[..^1]} пока нет доступных треков.",
             _ => "Добавьте файлы с компьютера или обновите облачный каталог."
         };
+        string? artwork = _page == "playlists" ? selectedPlaylist?.Artwork : null;
+        PlaylistArtFrame.Visibility = ShowWhen(artwork != null);
+        PlaylistArt.Source = artwork == null ? null : Art(artwork);
+        RefreshCoverMotion();
         RenameButton.IsEnabled = DeleteButton.IsEnabled = selectedPlaylist != null;
         PlayPlaylistButton.IsEnabled = selectedPlaylist?.SongIds.Count > 0;
         if (_page == "home")
@@ -296,6 +300,7 @@ public sealed partial class MainWindow
 
             if (_teamCloud == null && loaded.Count > 0) audio.RememberPublicCatalog();
             _cloudTracks = loaded;
+            ResetDj();
             ResetResourceFolder();
             UpdateFolders();
             GenerateWave();
@@ -337,6 +342,7 @@ public sealed partial class MainWindow
         var favorite = new ToggleMenuFlyoutItem { Text = "Избранное", Tag = track, IsChecked = track.IsFavorite };
         favorite.Click += FavoriteClicked;
         actions.Items.Add(favorite);
+        AddRatingMenu(actions, track);
         if (!_sheetOpen)
         {
             AddAction("Играть следующим", PlayNext);
@@ -389,6 +395,7 @@ public sealed partial class MainWindow
         _localTracks.Remove(track);
         UpdateFolders();
         _queue.RemoveAll(item => IdComparer.Equals(item.Id, track.Id));
+        ResetDj();
         _settings.LocalTrackPaths.RemoveAll(item => StringComparer.OrdinalIgnoreCase.Equals(item, path));
         _settings.RecentTrackIds.RemoveAll(item => IdComparer.Equals(item, track.Id));
         _settings.ResumePositions.Remove(track.Id);
@@ -432,6 +439,7 @@ public sealed partial class MainWindow
             AppSettingsService.Save(_settings);
         }
 
+        ResetDj();
         GenerateWave();
         UpdateTrackList();
     }
@@ -442,7 +450,7 @@ public sealed partial class MainWindow
 
     private List<SongItem> RecommendWave(IEnumerable<SongItem> source) =>
         _recommendations.GenerateMyWaveQueue(source.ToList(), FavoriteIds.ToHashSet(IdComparer),
-            _settings.RecentTrackIds, Mood, ProfilePlays());
+            _settings.RecentTrackIds, Mood, ProfilePlays(), Ratings);
 
     private void GenerateWave() => _wave = RecommendWave(RecommendationCatalog);
 

@@ -20,6 +20,7 @@ public sealed partial class MainWindow
     private void ClearArtwork()
     {
         _artworkRequest?.Cancel();
+        if (_sheetOpen) StopCoverAnimation();
         Cover.Source = null;
         Cover.Visibility = Visibility.Collapsed;
     }
@@ -27,6 +28,12 @@ public sealed partial class MainWindow
     private async Task LoadArtworkAsync(SongItem track)
     {
         ClearArtwork();
+        string? album = _playlists.FirstOrDefault(p => p.Artwork != null &&
+            p.SongIds.Count == _queue.Count && p.SongIds.SequenceEqual(_queue.Select(t => t.Id), IdComparer))?.Artwork;
+        Cover.Source = Art(album ?? (track.Id.Aggregate(0, (hash, ch) => unchecked(hash * 31 + ch)) % 2 == 0 ? "Aurora" : "Sunset"));
+        Cover.Visibility = Visibility.Visible;
+        AutomationProperties.SetName(Cover, $"Иллюстрация для песни {track.Title}");
+        RefreshCoverMotion();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         request.CancelAfter(TimeSpan.FromSeconds(15));
         _artworkRequest = request;
@@ -52,6 +59,7 @@ public sealed partial class MainWindow
 
             if (!_closed && !token.IsCancellationRequested && ReferenceEquals(_current, track))
             {
+                if (_sheetOpen) StopCoverAnimation();
                 Cover.Source = image;
                 Cover.Visibility = Visibility.Visible;
                 AutomationProperties.SetName(Cover, $"Обложка: {track.Title}");

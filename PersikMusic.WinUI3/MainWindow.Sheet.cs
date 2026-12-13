@@ -33,6 +33,7 @@ public sealed partial class MainWindow
             CollapseSheetButton.Focus(FocusState.Programmatic);
         }
         UpdateMeterState();
+        RefreshCoverMotion();
 
         void Finish()
         {
@@ -45,7 +46,7 @@ public sealed partial class MainWindow
             if (animate) ExpandPlayerButton.Focus(FocusState.Programmatic);
         }
 
-        if (!animate || !_uiSettings.AnimationsEnabled)
+        if (!animate || !MotionAllowed)
         {
             Finish();
             return;
@@ -74,6 +75,7 @@ public sealed partial class MainWindow
 
     private void RefreshSheet(SongItem? track)
     {
+        RefreshRating(track);
         PanelMore.DataContext = track;
         PanelMore.IsEnabled = PanelFavorite.IsEnabled = PanelWave.IsEnabled = track != null && _pending == null;
         PanelFavorite.IsChecked = track?.IsFavorite == true;
@@ -84,6 +86,7 @@ public sealed partial class MainWindow
             next != null ? $"Далее · {next.Title}" :
             _settings.Shuffle && _queue.Count > 1 ? "Далее · случайный трек" :
             index + 1 < _queue.Count ? $"Далее · {_queue[index + 1].Title}" :
+            _settings.DjEnabled ? (DjStatus.Visibility == Visibility.Visible ? "" : "Далее · ИИ-диджей") :
             _settings.ContinueRadio ? "Далее · подбор похожих песен" : "Конец очереди";
     }
 

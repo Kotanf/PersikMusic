@@ -21,6 +21,7 @@ public sealed partial class MainWindow
         UndoClearButton.Visibility = Visibility.Collapsed;
         UpdateCloudAccount();
         _cloudTracks.Clear();
+        ResetDj();
         ResetResourceFolder();
         _queue.RemoveAll(track => track.CloudPath.Length > 0);
         if ((_pending ?? _current) is { } playing && playing.CloudPath.Length > 0)

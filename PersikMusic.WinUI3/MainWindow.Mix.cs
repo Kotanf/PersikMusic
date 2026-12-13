@@ -1,4 +1,5 @@
 using PersikMusic.Core;
+using PersikMusic.Core.Audio;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using PersikMusic.Models;
@@ -12,9 +13,13 @@ public sealed partial class MainWindow
 
     private void UpdateMeterState()
     {
-        if (_sheetOpen && _uiSettings.AnimationsEnabled)
+        if (_sheetOpen && MotionAllowed && !_settings.HideMeters && _audio?.IsPlaying() == true)
             _meter.Start();
-        else _meter.Stop();
+        else
+        {
+            _meter.Stop();
+            LeftMeter.Value = RightMeter.Value = 0;
+        }
     }
 
     private void MeterTick(object? sender, object args)
@@ -34,7 +39,14 @@ public sealed partial class MainWindow
         }
     }
 
-    private IEnumerable<SongItem> RecommendationCatalog => Catalog.Where(t => !HiddenIds.Contains(t.Id));
+    private IEnumerable<SongItem> RecommendationCatalog
+    {
+        get
+        {
+            var hidden = HiddenIds;
+            return Catalog.Where(t => !hidden.Contains(t.Id));
+        }
+    }
 
     private void RadioChanged(object sender, RoutedEventArgs args)
     {
@@ -62,6 +74,7 @@ public sealed partial class MainWindow
 
     private void RefreshRecommendations()
     {
+        ResetDj();
         AppSettingsService.Save(_settings);
         GenerateWave();
         UpdateTrackList();
@@ -72,17 +85,20 @@ public sealed partial class MainWindow
     {
         if (!_ready) return;
         _settings.SmoothTransitions = SmoothToggle.IsOn;
+        FadeLength.IsEnabled = SmoothToggle.IsOn;
         if (_audio != null) _audio.SmoothTransitions = SmoothToggle.IsOn;
         AppSettingsService.Save(_settings);
     }
 
     private bool ShouldBlendNext()
     {
-        if (_closed || _sleepAtEnd || _seekDelay.IsEnabled || _current == null || _pending != null || _settings.RepeatOne || _queue.Count < 2 ||
+        if (_closed || _sleepAtEnd || _seekDelay.IsEnabled || _current == null || _pending != null || _settings.RepeatOne || _queue.Count == 0 ||
             _audio is not { CanOverlap: true, IsTransitioning: false } audio || !audio.IsPlaying()) return false;
         var duration = audio.TotalTime;
-        if (duration.TotalSeconds < 6 || (duration - audio.CurrentTime).TotalSeconds is <= 0 or > 1.8) return false;
-        return _settings.Shuffle || _playNextTrackId != null || !IdComparer.Equals(_queue[^1].Id, _current.Id);
+        if (!TransitionProvider.IsDue(duration.TotalSeconds, (duration - audio.CurrentTime).TotalSeconds, audio.FadeSeconds)) return false;
+        return (_settings.Shuffle && _queue.Count > 1) || _playNextTrackId != null ||
+            !IdComparer.Equals(_queue[^1].Id, _current.Id) ||
+            (_settings.DjEnabled && ReferenceEquals(_djSeed, _current) && _djBatch.Count > 0);
     }
 
     private void WaveMoodChanged(object sender, SelectionChangedEventArgs args)

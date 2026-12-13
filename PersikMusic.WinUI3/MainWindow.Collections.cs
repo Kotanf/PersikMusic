@@ -10,7 +10,10 @@ namespace PersikMusic.WinUI3;
 public sealed partial class MainWindow
 {
     private IEnumerable<SongItem> ApplyCollection(IEnumerable<SongItem> songs) =>
-        MusicList.SelectSongs(songs, (CollectionPicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "all",
+        CollectionPicker.SelectedItem is ComboBoxItem { Tag: "rated" }
+            ? songs.Where(t => Ratings.GetValueOrDefault(t.Id) is 4 or 5)
+                .OrderByDescending(t => Ratings[t.Id]).ThenBy(t => t.Title)
+            : MusicList.SelectSongs(songs, (CollectionPicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "all",
             _listening.ForProfile(StatsProfile).Select(h => (h.TrackId, h.Day, h.Plays)), DateOnly.FromDateTime(DateTime.Today));
 
     private void CollectionChanged(object sender, SelectionChangedEventArgs args)
