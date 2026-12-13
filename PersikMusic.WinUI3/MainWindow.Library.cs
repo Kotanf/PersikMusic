@@ -285,6 +285,7 @@ public sealed partial class MainWindow
             if (_closed)
                 return;
 
+            if (_teamCloud == null && loaded.Count > 0) audio.RememberPublicCatalog();
             _cloudTracks = loaded;
             ResetResourceFolder();
             UpdateFolders();

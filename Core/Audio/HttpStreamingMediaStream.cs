@@ -44,6 +44,8 @@ namespace PersikMusic.Core.Audio
         }
         private readonly long _length;
         private long _position;
+        private long _seekVersion;
+        private readonly object _readGate = new();
         private volatile bool _disposed;
 
         public AudioFormatInfo FormatInfo { get; }
@@ -70,6 +72,7 @@ namespace PersikMusic.Core.Audio
                     if (value < 0 || value > _length)
                         throw new ArgumentOutOfRangeException(nameof(value), "Position out of range.");
                     _position = value;
+                    _seekVersion++;
                 }
             }
         }
@@ -198,8 +201,16 @@ namespace PersikMusic.Core.Audio
 
         private int ReadCore(Span<byte> dest)
         {
+            // Serialize readers, leaving Seek and Dispose free to interrupt a network wait.
+            lock (_readGate) return ReadSequential(dest);
+        }
+
+        private int ReadSequential(Span<byte> dest)
+        {
             int total = 0;
             long lastPos = 0;
+            long version;
+            lock (_lock) version = _seekVersion;
 
             while (!dest.IsEmpty)
             {
@@ -207,6 +218,11 @@ namespace PersikMusic.Core.Audio
                 lock (_lock)
                 {
                     ThrowIfDisposed();
+                    if (_seekVersion != version)
+                    {
+                        if (total != 0) return total;
+                        version = _seekVersion;
+                    }
                     pos = _position;
                 }
 
@@ -248,6 +264,8 @@ namespace PersikMusic.Core.Audio
                 lock (_lock)
                 {
                     ThrowIfDisposed();
+                    // A late HTTP response must not undo the decoder's more recent seek.
+                    if (version != _seekVersion) return total;
                     _position = lastPos;
                 }
             }
@@ -272,6 +290,7 @@ namespace PersikMusic.Core.Audio
                     _ => throw new ArgumentOutOfRangeException(nameof(origin))
                 };
 
+                _seekVersion++;
                 _position = Math.Clamp(target, 0, _length);
                 return _position;
             }

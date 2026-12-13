@@ -30,12 +30,12 @@
 
   <ItemGroup>
     <Compile Include="..\PersikMusicService.cs;..\SessionService.cs;..\SongItem.cs" Link="Shared\%(Filename)%(Extension)" />
-    <Compile Include="..\Core\AppSecrets.cs;..\Core\AppSettingsService.cs;..\Core\AudioCache.cs;..\Core\PersikHiFiEngine.cs;..\Core\SecurityHelper.cs" Link="Core\%(Filename)%(Extension)" />
+    <Compile Include="..\Core\AppSecrets.cs;..\Core\AppSettingsService.cs;..\Core\PersikHiFiEngine.cs;..\Core\SecurityHelper.cs" Link="Core\%(Filename)%(Extension)" />
     <Compile Include="..\Core\CloudArtworkIndex.cs;..\Core\CloudFolders.cs" Link="Core\%(Filename)%(Extension)" />
     <Compile Include="..\Core\Audio\*.cs" Link="Core\Audio\%(Filename)%(Extension)" />
     <Compile Include="..\Core\Networking\*.cs" Link="Core\Networking\%(Filename)%(Extension)" />
     <Compile Include="..\Models\*.cs" Link="Models\%(Filename)%(Extension)" />
-    <Compile Include="..\Services\AiPlaylistService.cs;..\Services\YandexAiAnalyzer.cs" Link="Services\%(Filename)%(Extension)" />
+    <Compile Include="..\Services\AiPlaylistService.cs" Link="Services\%(Filename)%(Extension)" />
     <Content Include="..\appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Home*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

@@ -10,6 +10,26 @@ namespace PersikMusic.Tests
     public class DolbyAtmosSpatializerTests
     {
         [TestMethod]
+        public void AirPodsPro2RemovesPreviousSpatialProcessingWithoutChangingSamples()
+        {
+            foreach (string name in new[] { "AirPods Pro 2", "AirPods Pro (2nd generation)", "Apple A2698", "AirPods Pro" })
+            {
+                var input = new NAudio.Wave.SampleProviders.SignalGenerator(48000, 2) { Gain = .35, Frequency = 170 };
+                var reference = new NAudio.Wave.SampleProviders.SignalGenerator(48000, 2) { Gain = .35, Frequency = 170 };
+                var engine = new PersikHiFiEngine(input);
+                HeadphoneProfile.ForOutput("jbl", "JBL Tune")!.Apply(engine);
+                HeadphoneProfile.ForOutput("headphones", name)!.Apply(engine);
+                float[] expected = new float[4096], actual = new float[4096];
+                reference.Read(expected);
+                engine.Read(actual);
+                CollectionAssert.AreEqual(expected, actual);
+                Assert.IsFalse(engine.EnableDolbyAtmos || engine.EnableLeveller);
+            }
+            Assert.IsTrue(HeadphoneProfile.IsVoiceEndpoint("AirPods Pro Hands-Free AG Audio"));
+            Assert.IsFalse(HeadphoneProfile.IsVoiceEndpoint("AirPods Pro Stereo"));
+        }
+
+        [TestMethod]
         public void LookaheadRetainsImpulseAcrossBlocksAndResets()
         {
             var limiter = new LookaheadLeveller(2, 48000);

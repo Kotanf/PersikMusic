@@ -72,6 +72,7 @@ namespace PersikMusic.Services
         private bool _activeExclusive;
         public bool SmoothTransitions { get; set; }
         public bool CanOverlap => SmoothTransitions && !_activeExclusive && !ExclusiveMode;
+        public bool IsPaused => _output?.PlaybackState == PlaybackState.Paused;
         public bool IsTransitioning => !_retirement.IsCompleted;
 
         private PersikHiFiEngine? _hifiEngine;
@@ -83,6 +84,17 @@ namespace PersikMusic.Services
         private readonly string _publicBaseUrl = string.Empty;
 
         private readonly bool _anonymousAccess;
+        private readonly string? _publicEndpoint;
+        private readonly string? _publicRegion;
+        public void RememberPublicCatalog()
+        {
+            if (_publicEndpoint == null || _publicRegion == null) return;
+            try { AppSecrets.RememberPublicStorage(AppSecrets.StorageProfilePath, _publicEndpoint, _bucket, _publicRegion); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.TraceWarning("Could not save public storage profile ({0})", ex.GetType().Name);
+            }
+        }
 
         private float _currentVolume = 0.7f;
 
@@ -127,8 +139,6 @@ namespace PersikMusic.Services
 
 
         public bool ExclusiveMode { get; set; }
-
-        public bool BitPerfectDirect { get; set; } = true;
 
         public PersikHiFiEngine? HiFiEngine => _hifiEngine;
 
@@ -308,6 +318,11 @@ namespace PersikMusic.Services
                     ? new AnonymousAWSCredentials()
                     : ResolveS3Credentials();
                 anonymousAccess = credentials is AnonymousAWSCredentials;
+                if (anonymousAccess && AppSecrets.UseAnonymousS3 && config == null)
+                {
+                    _publicEndpoint = serviceUrl;
+                    _publicRegion = region;
+                }
                 s3Client = new AmazonS3Client(credentials, s3Config);
             }
             _s3Client = s3Client;

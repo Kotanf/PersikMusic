@@ -62,6 +62,32 @@ namespace PersikMusic.Tests
         }
 
         [TestMethod]
+        public async Task SeekIsNotUndoneByPreviousReadCompletingLate()
+        {
+            const int size = 65536;
+            using var client = new HttpClient(new MockHttpHandler(new byte[8 * size]));
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            int calls = 0;
+            using var stream = await HttpStreamingMediaStream.CreateAsync(async token =>
+            {
+                if (Interlocked.Increment(ref calls) == 2)
+                {
+                    started.TrySetResult();
+                    await resume.Task.WaitAsync(token);
+                }
+                return "https://audio.example/music";
+            }, client, size);
+            stream.Position = size;
+            var oldRead = Task.Run(() => stream.ReadByte());
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            stream.Seek(5 * size, SeekOrigin.Begin);
+            resume.SetResult();
+            await oldRead;
+            Assert.AreEqual(5L * size, stream.Position);
+        }
+
+        [TestMethod]
         public async Task RepeatedSeeksBoundCacheAndReleaseMemory()
         {
             const int size = 65536;

@@ -75,10 +75,17 @@ public sealed partial class MainWindow : Window
             _searchDelay.Stop();
             UpdateTrackList();
         };
+        _seekDelay.Tick += (_, _) =>
+        {
+            _seekDelay.Stop();
+            if (!_closed && _pending == null) _audio?.Seek(SeekSlider.Value);
+            UpdatePlayer();
+        };
         _meter.Tick += MeterTick;
         _timer.Tick += async (_, _) =>
         {
             SamplePlayback();
+            CheckSleepTimer();
             if (_pending != null || _audio?.IsPlaying() == true || _lastPlaying)
                 UpdatePlayer();
             if (ShouldBlendNext()) await MoveAsync(1, ended: true);
@@ -172,6 +179,7 @@ public sealed partial class MainWindow : Window
         if (_audio is not { } audio || _closed)
             return;
 
+        _seekDelay.Stop();
         if (!completed) SavePosition();
         SamplePlayback();
         if (queue != null)
@@ -258,6 +266,12 @@ public sealed partial class MainWindow : Window
         if (ended)
             _settings.ResumePositions.Remove(anchor.Id);
 
+        if (ended && _sleepAtEnd)
+        {
+            SleepPicker.SelectedIndex = 0;
+            UpdatePlayer();
+            return;
+        }
         if (ended && _settings.RepeatOne)
         {
             await PlayAsync(anchor);
@@ -296,7 +310,8 @@ public sealed partial class MainWindow : Window
         if (_pending != null || _audio == null)
             return;
 
-        if (_current != null && _audio.HasAudioLoaded() && _audio.CurrentTime < _audio.TotalTime)
+        if (_audio.IsPlaying()) return;
+        if (_current != null && _audio.IsPaused)
             _audio.Resume();
         else if (_current != null)
             await PlayAsync(_current);
@@ -425,7 +440,7 @@ public sealed partial class MainWindow : Window
         PlayButton.IsEnabled = _pending == null && (_current != null || Catalog.Any());
         SeekSlider.IsEnabled = duration > TimeSpan.Zero;
         _updatingProgress = true;
-        SeekSlider.Value = duration > TimeSpan.Zero ? Math.Clamp(position.TotalSeconds * 100 / duration.TotalSeconds, 0, 100) : 0;
+        if (!_seekDelay.IsEnabled) SeekSlider.Value = duration > TimeSpan.Zero ? Math.Clamp(position.TotalSeconds * 100 / duration.TotalSeconds, 0, 100) : 0;
         _updatingProgress = false;
         Elapsed.Text = FormatTime(position);
         Duration.Text = FormatTime(duration);
@@ -444,9 +459,8 @@ public sealed partial class MainWindow : Window
     {
         if (_ready && !_updatingProgress && _pending == null)
         {
-            _audio?.Seek(args.NewValue);
-            if (!_lastPlaying)
-                UpdatePlayer();
+            _seekDelay.Stop();
+            _seekDelay.Start();
         }
     }
 
@@ -498,6 +512,7 @@ public sealed partial class MainWindow : Window
         _timer.Stop();
         _meter.Stop();
         _searchDelay.Stop();
+        _seekDelay.Stop();
         SamplePlayback();
         _listening.Save();
         SavePosition();

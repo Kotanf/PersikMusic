@@ -90,9 +90,32 @@ public static class AppSecrets
                 if (!string.IsNullOrWhiteSpace(value))
                     settings.Add(settingName, value);
             }
+            // Never combine one endpoint with credentials from another configuration.
+            if (settings.Count != 0) break;
         }
 
         return settings;
+    }
+
+    internal static string StorageProfilePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PersikMusic", "storage.json");
+
+    internal static bool RememberPublicStorage(string path, string endpoint, string bucket, string region)
+    {
+        if (File.Exists(path) || string.IsNullOrWhiteSpace(bucket) ||
+            !Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+            uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0) return false;
+
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            var profile = new { Storage = new { Endpoint = endpoint, Bucket = bucket, Region = region, Anonymous = true } };
+            File.WriteAllText(temporary, JsonSerializer.Serialize(profile));
+            File.Move(temporary, path);
+            return true;
+        }
+        finally { File.Delete(temporary); }
     }
 
     private static IEnumerable<string> EnumerateAppSettingsFiles()
@@ -100,6 +123,7 @@ public static class AppSecrets
         // A launch folder or its parents may be controlled by a different user.
         string path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
         if (File.Exists(path)) yield return path;
+        if (File.Exists(StorageProfilePath)) yield return StorageProfilePath;
     }
 
     private static bool TryGetPropertyIgnoreCase(JsonElement element, string name, out JsonElement value)

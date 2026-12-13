@@ -8,6 +8,33 @@ namespace PersikMusic.Tests;
 public sealed class AppSecretsTests
 {
     [TestMethod]
+    public void PublicCatalogSurvivesEmptyUpgradeAndNeverMixesCredentials()
+    {
+        string directory = System.IO.Directory.CreateTempSubdirectory("pm-profile-").FullName;
+        string profile = System.IO.Path.Combine(directory, "storage.json");
+        string application = System.IO.Path.Combine(directory, "appsettings.json");
+        try
+        {
+            System.IO.File.WriteAllText(application, "{}");
+            Assert.IsFalse(AppSecrets.RememberPublicStorage(profile, "https://example.com/?token=test", "media", "region"));
+            Assert.IsTrue(AppSecrets.RememberPublicStorage(profile, "https://example.com", "media", "region"));
+            Assert.IsFalse(AppSecrets.RememberPublicStorage(profile, "https://other.example", "other", "region"));
+            var loaded = AppSecrets.LoadStorageSettings([application, profile]);
+            Assert.AreEqual("media", loaded["Bucket"]);
+            Assert.AreEqual("true", loaded["Anonymous"]);
+            Assert.IsFalse(loaded.ContainsKey("SecretKey"));
+            System.IO.File.WriteAllText(application, """{"Storage":{"Bucket":"private","Endpoint":"https://other.example"}}""");
+            Assert.IsFalse(AppSecrets.LoadStorageSettings([application, profile]).ContainsKey("Anonymous"));
+        }
+        finally
+        {
+            System.IO.File.Delete(profile);
+            System.IO.File.Delete(application);
+            System.IO.Directory.Delete(directory);
+        }
+    }
+
+    [TestMethod]
     public void S3Settings_ReadApiStyleEnvironmentVariables()
     {
         const string legacyName = "PERSIKMUSIC_S3_BUCKET";

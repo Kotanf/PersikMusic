@@ -139,6 +139,9 @@ public sealed partial class MainWindow
         var tuning = HeadphoneProfile.ForOutput(mode, output);
         string info = tuning == null ? "Модель не распознана. Звук без обработки." :
             $"{tuning.Name} · бас {tuning.BassDb:+0.0;-0.0;0} дБ · запас по уровню {1.5f + Math.Max(0, tuning.BassDb):0.0} дБ";
+        if (tuning?.DirectStereo == true) info = $"{tuning.Name} · чистое стерео без эффектов";
+        if (output != null && HeadphoneProfile.IsVoiceEndpoint(output))
+            info += "\nВыбран голосовой режим. Для музыки выберите стереовыход и микрофон компьютера.";
         HeadphoneDetails.Text = $"{output ?? "Выход Windows"}\n{info}";
     }
 

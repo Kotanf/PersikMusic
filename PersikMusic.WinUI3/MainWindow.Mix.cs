@@ -34,7 +34,7 @@ public sealed partial class MainWindow
 
     private bool ShouldBlendNext()
     {
-        if (_closed || _current == null || _pending != null || _settings.RepeatOne || _queue.Count < 2 ||
+        if (_closed || _sleepAtEnd || _seekDelay.IsEnabled || _current == null || _pending != null || _settings.RepeatOne || _queue.Count < 2 ||
             _audio is not { CanOverlap: true, IsTransitioning: false } audio || !audio.IsPlaying()) return false;
         var duration = audio.TotalTime;
         if (duration.TotalSeconds < 6 || (duration - audio.CurrentTime).TotalSeconds is <= 0 or > 1.8) return false;
