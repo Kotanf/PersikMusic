@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="336" viewBox="0 0 1200 336" role="img" aria-label="Персик Музыка 10.0.1010.1 — Моя волна и автомикс">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="336" viewBox="0 0 1200 336" role="img" aria-label="Персик Музыка 10.0.1010.2 — Радио и автоподборки">
 <defs>
  <linearGradient id="bg" x2="1" y2=".5"><stop stop-color="#151220"/><stop offset="1" stop-color="#412441"/></linearGradient>
  <radialGradient id="disc" cx=".28" cy=".22" r=".86"><stop stop-color="#ffe2a6"/><stop offset=".46" stop-color="#ff9262"/><stop offset="1" stop-color="#df4674"/></radialGradient>
@@ -7,12 +7,29 @@
 </defs>
 <g clip-path="url(#frame)">
 <rect width="1200" height="336" fill="url(#bg)"/>
-<circle cx="955" cy="170" r="143" fill="url(#disc)"/>
-<g fill="none" stroke="#632344" opacity=".34"><circle cx="955" cy="170" r="53"/><circle cx="955" cy="170" r="59"/><circle cx="955" cy="170" r="65"/><circle cx="955" cy="170" r="71"/><circle cx="955" cy="170" r="77"/><circle cx="955" cy="170" r="83"/><circle cx="955" cy="170" r="89"/><circle cx="955" cy="170" r="95"/><circle cx="955" cy="170" r="101"/><circle cx="955" cy="170" r="107"/><circle cx="955" cy="170" r="113"/><circle cx="955" cy="170" r="119"/><circle cx="955" cy="170" r="125"/><circle cx="955" cy="170" r="131"/><circle cx="955" cy="170" r="137"/></g>
-<circle cx="955" cy="170" r="44" fill="#23152c"/><circle cx="955" cy="170" r="9" fill="#ffb57e"/>
-<g fill="none" stroke="url(#line)" stroke-width="2"><path opacity="0.38" d="M630 168 C755 160 760 353 894 258 S1083 44 1220 155"/><path opacity="0.42" d="M630 172 C755 150 760 346 894 256 S1083 53 1220 159"/><path opacity="0.45" d="M630 176 C755 140 760 339 894 254 S1083 62 1220 163"/><path opacity="0.48" d="M630 180 C755 130 760 332 894 252 S1083 71 1220 167"/><path opacity="0.52" d="M630 184 C755 120 760 325 894 250 S1083 80 1220 171"/><path opacity="0.56" d="M630 188 C755 110 760 318 894 248 S1083 89 1220 175"/><path opacity="0.59" d="M630 192 C755 100 760 311 894 246 S1083 98 1220 179"/><path opacity="0.62" d="M630 196 C755 90 760 304 894 244 S1083 107 1220 183"/><path opacity="0.66" d="M630 200 C755 80 760 297 894 242 S1083 116 1220 187"/><path opacity="0.70" d="M630 204 C755 70 760 290 894 240 S1083 125 1220 191"/><path opacity="0.73" d="M630 208 C755 60 760 283 894 238 S1083 134 1220 195"/><path opacity="0.77" d="M630 212 C755 50 760 276 894 236 S1083 143 1220 199"/><path opacity="0.80" d="M630 216 C755 40 760 269 894 234 S1083 152 1220 203"/><path opacity="0.84" d="M630 220 C755 30 760 262 894 232 S1083 161 1220 207"/><path opacity="0.87" d="M630 224 C755 20 760 255 894 230 S1083 170 1220 211"/><path opacity="0.91" d="M630 228 C755 10 760 248 894 228 S1083 179 1220 215"/></g>
+<svg x="795" y="8" width="320" height="320" viewBox="0 0 540 540">
+<defs>
+ <linearGradient id="disc" x2="1" y2="1"><stop stop-color="#181722"/><stop offset=".23" stop-color="#4a4852"/><stop offset=".42" stop-color="#201e28"/><stop offset=".65" stop-color="#111019"/><stop offset=".83" stop-color="#43424e"/><stop offset="1" stop-color="#17161e"/></linearGradient>
+ <path id="arc" d="M75 270a195 195 0 0 1 390 0"/>
+</defs>
+<circle cx="270" cy="270" r="262" fill="url(#disc)" stroke="#14131a" stroke-width="4"/>
+<g fill="none" stroke="#08070e" opacity=".58"><circle cx="270" cy="270" r="218"/><circle cx="270" cy="270" r="222"/><circle cx="270" cy="270" r="226"/><circle cx="270" cy="270" r="230"/><circle cx="270" cy="270" r="234"/><circle cx="270" cy="270" r="238"/><circle cx="270" cy="270" r="242"/><circle cx="270" cy="270" r="246"/><circle cx="270" cy="270" r="250"/><circle cx="270" cy="270" r="254"/><circle cx="270" cy="270" r="258"/></g>
+<text fill="#fff3db" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700" letter-spacing="4"><textPath href="#arc" startOffset="50%" text-anchor="middle">★　ПЕРСИК МУЗЫКА　★</textPath></text>
+<circle cx="270" cy="270" r="173" fill="#ff8451"/>
+<g stroke="#191721" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+<path d="M123 294C107 63 430 55 417 294" fill="none" stroke-width="27"/>
+<path d="M123 294C107 63 430 55 417 294" fill="none" stroke="#b09bff" stroke-width="12"/>
+<path d="M147 272L159 143Q160 132 171 140L234 190Q270 180 306 190L369 140Q380 132 381 143L393 272C431 447 109 447 147 272Z" fill="#fff1d6"/>
+<path d="M177 222L181 175 213 205M363 222L359 175 327 205" stroke="none" fill="#ff8956"/>
+<path d="M237 195L242 216M270 191V223M303 195L298 216" stroke="#ff8956" stroke-width="13"/>
+<path d="M192 269Q216 300 237 269M303 269Q324 300 348 269M245 321Q256 337 270 316Q284 337 295 321M263 304H277L270 313Z" fill="none"/>
+<g fill="#b09bff"><rect x="99" y="243" width="57" height="96" rx="26" transform="rotate(-10 128 291)"/><rect x="384" y="243" width="57" height="96" rx="26" transform="rotate(10 412 291)"/></g>
+<path d="M180 302L126 317M183 321L140 346M360 302L414 317M357 321L400 346" stroke-width="6"/>
+</g>
+<g fill="#ffad85"><ellipse cx="211" cy="309" rx="17" ry="9"/><ellipse cx="329" cy="309" rx="17" ry="9"/></g>
+<g fill="#e6dfff"><rect x="160" y="435.76" width="4" height="8" rx="2"/><rect x="169" y="437.09" width="4" height="15" rx="2"/><rect x="178" y="439.0" width="4" height="20" rx="2"/><rect x="187" y="448.99" width="4" height="8" rx="2"/><rect x="196" y="448.56" width="4" height="16" rx="2"/><rect x="205" y="444.71" width="4" height="30" rx="2"/><rect x="214" y="453.44" width="4" height="18" rx="2"/><rect x="223" y="460.75" width="4" height="8" rx="2"/><rect x="232" y="459.14" width="4" height="15" rx="2"/><rect x="241" y="456.11" width="4" height="24" rx="2"/><rect x="250" y="453.16" width="4" height="32" rx="2"/><rect x="259" y="462.79" width="4" height="14" rx="2"/><rect x="268" y="465.5" width="4" height="9" rx="2"/><rect x="277" y="457.79" width="4" height="24" rx="2"/><rect x="286" y="460.16" width="4" height="18" rx="2"/><rect x="295" y="451.11" width="4" height="34" rx="2"/><rect x="304" y="461.14" width="4" height="11" rx="2"/><rect x="313" y="461.25" width="4" height="7" rx="2"/><rect x="322" y="453.94" width="4" height="17" rx="2"/><rect x="331" y="446.71" width="4" height="26" rx="2"/><rect x="340" y="450.56" width="4" height="12" rx="2"/><rect x="349" y="448.99" width="4" height="8" rx="2"/><rect x="358" y="440.0" width="4" height="18" rx="2"/><rect x="367" y="438.59" width="4" height="12" rx="2"/><rect x="376" y="436.26" width="4" height="7" rx="2"/></g></svg>
 <g font-family="Segoe UI,DejaVu Sans,sans-serif">
-<text x="64" y="79" font-weight="600" font-size="21" letter-spacing="3" fill="#ffb47f">WINDOWS 11   /   10.0.1010.1</text>
+<text x="64" y="79" font-weight="600" font-size="21" letter-spacing="3" fill="#ffb47f">WINDOWS 11   /   10.0.1010.2</text>
 <text x="60" y="184" font-weight="700" font-size="70" letter-spacing="-3" fill="#fff7f1">Персик Музыка</text>
-<text x="64" y="256" font-size="28" fill="#f3d9ee">Моя волна · Автомикс · Плавные переходы</text>
+<text x="64" y="256" font-size="28" fill="#f3d9ee">Радио по треку · Автоподборки · M3U8</text>
 </g></g></svg>

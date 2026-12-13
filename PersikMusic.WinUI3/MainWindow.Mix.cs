@@ -24,6 +24,50 @@ public sealed partial class MainWindow
         RightMeter.Value = Math.Clamp(right, 0, 1);
     }
 
+    private HashSet<string> HiddenIds
+    {
+        get
+        {
+            if (!_settings.HiddenRecommendations.TryGetValue(StatsProfile, out var ids) || ids == null)
+                _settings.HiddenRecommendations[StatsProfile] = ids = new(IdComparer);
+            return ids;
+        }
+    }
+
+    private IEnumerable<SongItem> RecommendationCatalog => Catalog.Where(t => !HiddenIds.Contains(t.Id));
+
+    private void RadioChanged(object sender, RoutedEventArgs args)
+    {
+        if (!_ready) return;
+        _settings.ContinueRadio = RadioToggle.IsOn;
+        AppSettingsService.Save(_settings);
+    }
+
+    private void ToggleHidden(object sender, RoutedEventArgs args)
+    {
+        if (sender is not MenuFlyoutItem { Tag: SongItem song }) return;
+        bool hidden = HiddenIds.Add(song.Id);
+        if (!hidden) HiddenIds.Remove(song.Id);
+        RefreshRecommendations();
+        ShowNotice(hidden ? "Песня скрыта из рекомендаций. Вернуть её можно через меню в медиатеке."
+            : "Песня снова доступна в рекомендациях.");
+    }
+
+    private void ResetHidden(object sender, RoutedEventArgs args)
+    {
+        HiddenIds.Clear();
+        RefreshRecommendations();
+        ShowNotice("Все песни снова доступны в рекомендациях.");
+    }
+
+    private void RefreshRecommendations()
+    {
+        AppSettingsService.Save(_settings);
+        GenerateWave();
+        UpdateTrackList();
+        UpdateAssistantResults();
+    }
+
     private void SmoothChanged(object sender, RoutedEventArgs args)
     {
         if (!_ready) return;
@@ -66,7 +110,7 @@ public sealed partial class MainWindow
         Navigation.SelectedItem = WaveItem;
         WaveMood.SelectedIndex = 0;
         Search.Text = "";
-        _wave = [track, .. _recommendations.FindSimilarTracks(track, Catalog, 24)];
+        _wave = [track, .. _recommendations.FindSimilarTracks(track, RecommendationCatalog, 24)];
         UpdateTrackList();
         ShowNotice($"Волна по треку «{track.Title}»");
     }

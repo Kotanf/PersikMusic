@@ -44,6 +44,7 @@ public sealed partial class MainWindow
         if (_page != "library")
             ResetResourceFolder();
         LibraryCommands.Visibility = ShowWhen(_page == "library");
+        QueueCommands.Visibility = ShowWhen(_page == "queue");
         PlaylistCommands.Visibility = ShowWhen(_page == "playlists");
         WaveCommands.Visibility = ShowWhen(_page == "wave");
         NowPlaying.Visibility = ShowWhen(_page == "player");
@@ -87,7 +88,9 @@ public sealed partial class MainWindow
         string? resourceFolder = SelectedResourceFolder;
         CloudResourcePanel.Visibility = ShowWhen(resourceFolder != null);
         Tracks.Visibility = ShowWhen(resourceFolder == null);
-        TrackListSummary.Visibility = ShowWhen(resourceFolder == null && _page == "library");
+        TrackListSummary.Visibility = ShowWhen(resourceFolder == null && (_page is "library" or "queue"));
+        CollectionPicker.Visibility = ShowWhen(resourceFolder == null);
+        ShuffleSelectionButton.IsEnabled = AppendSelectionButton.IsEnabled = false;
         if (resourceFolder != null)
         {
             Search.Visibility = ArtistPicker.Visibility = EmptyMessage.Visibility = Visibility.Collapsed;
@@ -118,11 +121,15 @@ public sealed partial class MainWindow
             "wave" => _wave,
             "queue" => _queue,
             "player" or "settings" or "home" or "recap" => [],
-            _ => FilterByArtist(FilterByFolder(catalog)).OrderBy(track => track.Title, StringComparer.CurrentCultureIgnoreCase)
+            _ => ApplyCollection(FilterByArtist(FilterByFolder(catalog)))
         };
 
         string query = Search.Text.Trim();
         _visibleTracks = query.Length == 0 ? [.. source] : _recommendations.SmartSearch(query, source);
+        ShuffleSelectionButton.IsEnabled = AppendSelectionButton.IsEnabled = _visibleTracks.Count > 0;
+        SaveQueueButton.IsEnabled = ExportListButton.IsEnabled = _queue.Count > 0;
+        ClearQueueButton.IsEnabled = _queue.Any(t => !IsActive(t));
+        ShuffleTailButton.IsEnabled = _queue.Count - TailStart >= 2;
         Tracks.ItemsSource = _visibleTracks;
         TrackListSummary.Text = $"Треков: {_visibleTracks.Count}";
         EmptyMessage.Visibility = ShowWhen(_visibleTracks.Count == 0);
@@ -135,6 +142,7 @@ public sealed partial class MainWindow
             "wave" when Mood == "discover" => "Нет новых рекомендаций. Выберите другое настроение.",
             "wave" => "Добавьте музыку в медиатеку, чтобы собрать подборку.",
             "queue" => "В меню трека можно выбрать «Играть следующим».",
+            "library" when CollectionPicker.SelectedIndex > 0 => "В этой подборке пока нет треков. Выберите «Все песни» или смените папку.",
             "library" when FolderPicker.SelectedItem is ComboBoxItem { Tag: string prefix } && prefix.EndsWith('/') =>
                 $"В папке {prefix[..^1]} пока нет доступных треков.",
             _ => "Добавьте файлы с компьютера или обновите облачный каталог."
@@ -246,6 +254,7 @@ public sealed partial class MainWindow
         UpdateFolders();
         if (_page == "library")
         {
+            CollectionPicker.SelectedIndex = 0;
             FolderPicker.SelectedItem = FolderPicker.Items.OfType<ComboBoxItem>().First(item => item.Tag is "");
             ArtistPicker.SelectedIndex = 0;
             Search.Text = string.Empty;
@@ -331,7 +340,16 @@ public sealed partial class MainWindow
         AddAction("Играть следующим", PlayNext);
         AddAction("В конец очереди", PlayLast);
         AddAction("Волна по треку", SeedWave);
-        if (_page == "queue" && !ReferenceEquals(track, _current) && !ReferenceEquals(track, _pending))
+        AddAction(HiddenIds.Contains(track.Id) ? "Вернуть в рекомендации" : "Не рекомендовать", ToggleHidden);
+        if (!string.IsNullOrWhiteSpace(track.Artist))
+            AddAction("Все песни исполнителя", OpenArtist);
+        if (_page == "queue" && string.IsNullOrWhiteSpace(Search.Text))
+        {
+            int index = _queue.FindIndex(t => IdComparer.Equals(t.Id, track.Id));
+            if (index > 0) AddAction("Выше", (_, _) => MoveInQueue(track, -1));
+            if (index >= 0 && index < _queue.Count - 1) AddAction("Ниже", (_, _) => MoveInQueue(track, 1));
+        }
+        if (_page == "queue" && !IsActive(track))
             AddAction("Убрать из очереди", RemoveFromQueue);
         AddAction("Добавить в плейлист", AddToPlaylist);
         if (_page == "playlists")
@@ -396,7 +414,7 @@ public sealed partial class MainWindow
     }
 
     private void GenerateWave() =>
-        _wave = _recommendations.GenerateMyWaveQueue(Catalog.ToList(), FavoriteIds.ToHashSet(IdComparer), _settings.RecentTrackIds, Mood);
+        _wave = _recommendations.GenerateMyWaveQueue(RecommendationCatalog.ToList(), FavoriteIds.ToHashSet(IdComparer), _settings.RecentTrackIds, Mood);
 
     private void RefreshWave(object sender, RoutedEventArgs args)
     {

@@ -123,7 +123,7 @@ public sealed partial class MainWindow
         if (_closed || _assistantRequest != null || _preparingModel || description.Length == 0)
             return;
 
-        var candidates = _recommendations.BuildPromptQueue(description, Catalog, FavoriteIds.ToHashSet(IdComparer),
+        var candidates = _recommendations.BuildPromptQueue(description, RecommendationCatalog, FavoriteIds.ToHashSet(IdComparer),
             _settings.RecentTrackIds, limit: 40);
         if (candidates.Count == 0)
         {
@@ -165,7 +165,7 @@ public sealed partial class MainWindow
 
     private List<SongItem> AvailableAssistantTracks()
     {
-        var catalog = Catalog.ToLookup(track => track.Id, IdComparer);
+        var catalog = RecommendationCatalog.ToLookup(track => track.Id, IdComparer);
         return _assistantSelection.Select(track => catalog[track.Id].FirstOrDefault()).OfType<SongItem>().ToList();
     }
 

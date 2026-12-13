@@ -46,6 +46,9 @@ internal sealed class ListeningHistory
         .OrderBy(item => item.Day).ThenBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase)
         .ToList();
 
+    public IEnumerable<ListeningEntry> ForProfile(string profile) =>
+        _entries.Values.Where(item => item.Profile == profile && item.Plays > 0);
+
     public IEnumerable<int> GetYears(string profile) =>
         _entries.Values.Where(item => item.Profile == profile).Select(item => item.Day.Year).Distinct();
 

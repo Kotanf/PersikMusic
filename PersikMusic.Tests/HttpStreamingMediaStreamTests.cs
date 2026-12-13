@@ -114,6 +114,26 @@ namespace PersikMusic.Tests
         }
 
         [TestMethod]
+        public void VolumeRampsOverTenMillisecondsAndPreservesChannels()
+        {
+            var provider = new SmoothVolumeProvider(new ConstantTone()) { Volume = 0 };
+            float[] block = new float[480];
+            provider.Read(block);
+            Assert.AreEqual(0f, block[0]);
+            provider.Volume = 1;
+            provider.Read(block);
+            Assert.AreEqual(0.5f, block[^1], 0.0001f);
+            for (int i = 0; i < block.Length; i += 2)
+                Assert.AreEqual(block[i], block[i + 1]);
+            provider.Read(block);
+            Assert.AreEqual(1f, block[^1]);
+            provider.Volume = 0;
+            provider.Read(block);
+            provider.Read(block);
+            Assert.AreEqual(0f, block[^1]);
+        }
+
+        [TestMethod]
         public void TransitionPreservesStereoBalanceAndCombinedGain()
         {
             var first = new TransitionProvider(new ConstantTone());

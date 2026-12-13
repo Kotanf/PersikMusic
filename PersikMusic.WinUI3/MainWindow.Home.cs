@@ -59,6 +59,7 @@ public sealed partial class MainWindow
             return;
 
         _requestedCloudFolder = null;
+        CollectionPicker.SelectedIndex = 0;
         FolderPicker.SelectedItem = cloud;
     }
 

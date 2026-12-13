@@ -12,7 +12,7 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Product>Persik Groove Music</Product>
+    <Product>Персик Музыка</Product>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
@@ -31,7 +31,7 @@
   <ItemGroup>
     <Compile Include="..\PersikMusicService.cs;..\SessionService.cs;..\SongItem.cs" Link="Shared\%(Filename)%(Extension)" />
     <Compile Include="..\Core\AppSecrets.cs;..\Core\AppSettingsService.cs;..\Core\PersikHiFiEngine.cs;..\Core\SecurityHelper.cs" Link="Core\%(Filename)%(Extension)" />
-    <Compile Include="..\Core\CloudArtworkIndex.cs;..\Core\CloudFolders.cs" Link="Core\%(Filename)%(Extension)" />
+    <Compile Include="..\Core\MusicList.cs;..\Core\CloudArtworkIndex.cs;..\Core\CloudFolders.cs" Link="Core\%(Filename)%(Extension)" />
     <Compile Include="..\Core\Audio\*.cs" Link="Core\Audio\%(Filename)%(Extension)" />
     <Compile Include="..\Core\Networking\*.cs" Link="Core\Networking\%(Filename)%(Extension)" />
     <Compile Include="..\Models\*.cs" Link="Models\%(Filename)%(Extension)" />

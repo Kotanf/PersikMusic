@@ -17,6 +17,8 @@ public sealed partial class MainWindow
         }
 
         cloud.SignOut();
+        _previousQueue = null;
+        UndoClearButton.Visibility = Visibility.Collapsed;
         UpdateCloudAccount();
         _cloudTracks.Clear();
         ResetResourceFolder();

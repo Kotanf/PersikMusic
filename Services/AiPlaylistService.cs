@@ -181,6 +181,15 @@ namespace PersikMusic.Services
         /// <summary>
         /// ИИ-подбор похожих треков для непрерывного автопродолжения (Smart Autoplay).
         /// </summary>
+        public List<SongItem> ContinueQueue(SongItem current, IEnumerable<SongItem> catalog,
+            IEnumerable<SongItem> queue, IReadOnlySet<string> hidden)
+        {
+            var used = queue.Select(song => song.Id).ToHashSet(StringComparer.Ordinal);
+            var candidates = catalog.Where(song => !hidden.Contains(song.Id) && !used.Contains(song.Id))
+                .DistinctBy(song => song.Id, StringComparer.Ordinal);
+            return FindSimilarTracks(current, candidates, 12);
+        }
+
         public List<SongItem> FindSimilarTracks(
             SongItem currentSong,
             IEnumerable<SongItem> allTracks,

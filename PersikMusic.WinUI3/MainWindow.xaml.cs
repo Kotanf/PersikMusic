@@ -62,6 +62,7 @@ public sealed partial class MainWindow : Window
         ShuffleButton.IsChecked = _settings.Shuffle;
         RepeatButton.IsChecked = _settings.RepeatOne;
         MediaKeysToggle.IsOn = _settings.EnableSmtc;
+        RadioToggle.IsOn = _settings.ContinueRadio;
         SmoothToggle.IsOn = _settings.SmoothTransitions;
         ExclusiveToggle.IsOn = _settings.ExclusiveAudioMode;
         ThemePicker.SelectedItem = ThemePicker.Items.OfType<ComboBoxItem>()
@@ -184,6 +185,11 @@ public sealed partial class MainWindow : Window
         SamplePlayback();
         if (queue != null)
         {
+            if (!ReferenceEquals(queue, _queue))
+            {
+                _previousQueue = null;
+                UndoClearButton.Visibility = Visibility.Collapsed;
+            }
             _queue = [.. queue];
             _playNextTrackId = null;
         }
@@ -295,6 +301,13 @@ public sealed partial class MainWindow : Window
         }
         else if (step > 0 && _settings.Shuffle && _queue.Count > 1)
             next = (index + Random.Shared.Next(1, _queue.Count)) % _queue.Count;
+
+        if (ended && next >= _queue.Count && _settings.ContinueRadio)
+        {
+            var additions = _recommendations.ContinueQueue(anchor, Catalog, _queue, HiddenIds);
+            _queue.AddRange(additions);
+            if (_page == "queue" && additions.Count > 0) UpdateTrackList();
+        }
 
         if (ended && next >= _queue.Count)
         {

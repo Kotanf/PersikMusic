@@ -64,9 +64,9 @@ namespace PersikMusic.Services
 
         private MediaFoundationReader? _reader;
 
-        private VolumeSampleProvider? _volumeProvider;
+        private SmoothVolumeProvider? _volumeProvider;
         private TransitionProvider? _transition;
-        private VolumeSampleProvider? _outgoingVolume;
+        private SmoothVolumeProvider? _outgoingVolume;
         private Task _retirement = Task.CompletedTask;
         private CancellationTokenSource? _retirementStop;
         private bool _activeExclusive;
@@ -730,7 +730,7 @@ namespace PersikMusic.Services
                 }
                 endpoint = WindowsAudioDeviceManager.GetDeviceById(deviceId);
                 string? outputName = endpoint?.FriendlyName;
-                var volumeProvider = new VolumeSampleProvider(engine)
+                var volumeProvider = new SmoothVolumeProvider(engine)
                 {
                     Volume = _currentVolume
                 };
