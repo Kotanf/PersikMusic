@@ -23,6 +23,15 @@ namespace PersikMusic.Core.Networking
             };
         }
 
+        public static HttpClient CreateForStreaming()
+        {
+            var handler = CreateHandler();
+            handler.AllowAutoRedirect = false;
+            handler.UseCookies = false;
+            handler.AutomaticDecompression = DecompressionMethods.None;
+            return new HttpClient(handler) { Timeout = DefaultTimeout };
+        }
+
         public static HttpClient CreateForUpdater()
         {
             HttpClient client = Create(TimeSpan.FromSeconds(20));

@@ -12,14 +12,14 @@ namespace PersikMusic.Services
         {
             "rock", "metal", "phonk", "bass", "trap", "fight", "dance", "beat", "power",
             "hard", "fire", "energy", "war", "fast", "drill", "remix", "cyber", "drum",
-            "speed", "drive", "nightmare", "rage", "blood", "riot", "bullet", "jump"
+            "speed", "drive", "nightmare", "rage", "blood", "riot", "bullet", "jump", "рок", "драйв", "танц", "ритм", "энерг", "ремикс", "фонк"
         };
 
         private static readonly string[] ChillKeywords =
         {
             "chill", "lofi", "acoustic", "calm", "slow", "ambient", "night", "rain",
             "sleep", "piano", "love", "soft", "light", "dream", "summer", "leto", "breeze",
-            "relax", "memory", "peace", "soul", "sunset", "sky", "tears", "autumn", "тишина"
+            "relax", "memory", "peace", "soul", "sunset", "sky", "tears", "autumn", "тишина", "ночь", "тихо", "сон", "спокой", "дождь", "вечер", "нежн", "пианино"
         };
 
         private static readonly string[] CyberKeywords =
@@ -27,6 +27,18 @@ namespace PersikMusic.Services
             "cyber", "synth", "wave", "future", "space", "star", "techno", "neon", "glitch",
             "matrix", "bot", "ai", "digital", "system", "hack", "robot", "darkwave", "electro"
         };
+
+        private static bool MatchesKeyword(string text, string word)
+        {
+            // Match English tags as words (night != nightmare, ai != rain), Russian stems as prefixes.
+            for (int i = 0; (i = text.IndexOf(word, i, StringComparison.Ordinal)) >= 0; i++)
+            {
+                if (i > 0 && char.IsLetter(text[i - 1])) continue;
+                if (word[0] >= 'а' || i + word.Length == text.Length || !char.IsLetter(text[i + word.Length]))
+                    return true;
+            }
+            return false;
+        }
 
         public List<SongItem> GenerateMyWaveQueue(
             List<SongItem> allTracks,
@@ -37,13 +49,18 @@ namespace PersikMusic.Services
             if (allTracks == null || allTracks.Count == 0)
                 return new List<SongItem>();
 
+            allTracks = allTracks.DistinctBy(track => track.Id, StringComparer.Ordinal).ToList();
             var favoriteSongs = allTracks.Where(s => favoriteIds.Contains(s.Id)).ToList();
-            var favoriteArtists = favoriteSongs
+            if (mood == "favorites") allTracks = favoriteSongs;
+            var favoriteArtists = favoriteSongs.Where(t => t.Artist != t.FolderName && t.Artist != "Локальный файл")
                 .Select(s => s.Artist)
                 .Where(a => !string.IsNullOrWhiteSpace(a) && !a.Equals("Persik Cloud", StringComparison.OrdinalIgnoreCase))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             var recentSet = recentIds.Take(10).ToHashSet();
+
+            if (mood == "discover")
+                allTracks = allTracks.Where(t => !favoriteIds.Contains(t.Id) && !recentSet.Contains(t.Id)).ToList();
 
             var scored = allTracks.Select(song =>
             {
@@ -63,13 +80,13 @@ namespace PersikMusic.Services
                 string combined = $"{song.Title} {song.Artist}".ToLowerInvariant();
                 if (mood.Equals("energy", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (EnergyKeywords.Any(k => combined.Contains(k)))
-                        score += 50.0;
+                    if (EnergyKeywords.Any(k => MatchesKeyword(combined, k)))
+                        score += 180.0;
                 }
                 else if (mood.Equals("chill", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (ChillKeywords.Any(k => combined.Contains(k)))
-                        score += 50.0;
+                    if (ChillKeywords.Any(k => MatchesKeyword(combined, k)))
+                        score += 180.0;
                 }
                 else if (mood.Equals("favorites", StringComparison.OrdinalIgnoreCase))
                 {
@@ -84,13 +101,58 @@ namespace PersikMusic.Services
             .Take(40)
             .ToList();
 
-            if (scored.Count < 10)
+            // Keep the leading recommendation, space out runs by the same real artist.
+            for (int i = 1; i < scored.Count; i++)
             {
-                var shuffled = allTracks.OrderBy(_ => Random.Shared.Next()).Take(30).ToList();
-                return shuffled;
+                var last = scored[i - 1];
+                if (last.Artist == last.FolderName || last.Artist != scored[i].Artist) continue;
+                int next = scored.FindIndex(i, t => t.Artist != last.Artist);
+                if (next >= 0) (scored[i], scored[next]) = (scored[next], scored[i]);
             }
-
             return scored;
+        }
+
+        public List<SongItem> OrderMix(IEnumerable<SongItem> tracks)
+        {
+            var pending = tracks.DistinctBy(t => t.Id, StringComparer.Ordinal).Take(40).ToList();
+            if (pending.Count < 2) return pending;
+            List<SongItem> result = [pending[0]];
+            pending.RemoveAt(0);
+            while (pending.Count > 0)
+            {
+                var last = result[^1];
+                var pool = pending.Where(t => t.Artist != last.Artist || t.Artist == t.FolderName).ToList();
+                var next = FindSimilarTracks(last, pool.Count == 0 ? pending : pool, 1).FirstOrDefault() ?? pending[0];
+                result.Add(next);
+                pending.Remove(next);
+            }
+            return result;
+        }
+
+        public List<SongItem> BuildPromptQueue(string description, IEnumerable<SongItem> catalog,
+            HashSet<string> favoriteIds, List<string> recentIds, int limit = 20)
+        {
+            string query = description.ToLowerInvariant();
+            bool favoritesOnly = query.Contains("избран") || query.Contains("favorites");
+            IEnumerable<SongItem> available = catalog;
+            if (favoritesOnly)
+                available = available.Where(track => favoriteIds.Contains(track.Id));
+            if (query.Contains("из облака") || query.Contains("from the cloud"))
+                available = available.Where(track => !string.IsNullOrEmpty(track.CloudPath));
+            if (query.Contains("на компьютере") || query.Contains("local files"))
+                available = available.Where(track => string.IsNullOrEmpty(track.CloudPath));
+
+            var tracks = available.ToList();
+            string mood = query.Contains("спокой") || query.Contains("вечер") || query.Contains("chill")
+                ? "chill"
+                : query.Contains("тренир") || query.Contains("энерг") || query.Contains("workout")
+                    ? "energy" : "all";
+            // Do not rank arbitrary matches for filler words such as "на" or "из".
+            string text = string.Join(" ", query.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Where(word => word.Length > 2 && word is not ("музыка" or "музыку" or "песни" or "для" or "подборка" or "плейлист" or "треки" or "облака")));
+            var matches = mood == "all" ? SmartSearch(text, tracks) : [];
+            return matches.Concat(GenerateMyWaveQueue(tracks, favoriteIds, recentIds, mood))
+                .DistinctBy(track => track.Id, StringComparer.Ordinal).Take(limit).ToList();
         }
 
         private static List<SongItem> FilterByKeywordsOrFallback(
@@ -101,7 +163,7 @@ namespace PersikMusic.Services
             var matched = tracks.Where(song =>
             {
                 string combined = $"{song.Title} {song.Artist}".ToLowerInvariant();
-                return keywords.Any(k => combined.Contains(k));
+                return keywords.Any(k => MatchesKeyword(combined, k));
             }).ToList();
 
             if (matched.Count >= 6)
@@ -133,12 +195,12 @@ namespace PersikMusic.Services
             string currentFolder = currentSong.FolderName ?? string.Empty;
 
             var scored = allTracks
-                .Where(s => !string.Equals(s.Id, currentSong.Id, StringComparison.OrdinalIgnoreCase))
+                .Where(s => !string.Equals(s.Id, currentSong.Id, StringComparison.Ordinal))
                 .Select(s =>
                 {
                     double score = Random.Shared.NextDouble() * 10.0;
 
-                    if (!string.IsNullOrWhiteSpace(currentArtist) &&
+                    if (!string.IsNullOrWhiteSpace(currentArtist) && currentArtist != currentFolder && currentArtist is not ("Persik Cloud" or "Локальный файл") &&
                         string.Equals(s.Artist, currentArtist, StringComparison.OrdinalIgnoreCase))
                     {
                         score += 55.0; // Высокий приоритет тому же исполнителю
@@ -225,17 +287,17 @@ namespace PersikMusic.Services
                 // 4. Поиск по настроению (чилл, драйв, кибер)
                 if (raw.Contains("драйв") || raw.Contains("энерг") || raw.Contains("drive") || raw.Contains("energy"))
                 {
-                    if (EnergyKeywords.Any(k => combined.Contains(k)))
+                    if (EnergyKeywords.Any(k => MatchesKeyword(combined, k)))
                         score += 30.0;
                 }
                 else if (raw.Contains("чил") || raw.Contains("релакс") || raw.Contains("chill") || raw.Contains("calm"))
                 {
-                    if (ChillKeywords.Any(k => combined.Contains(k)))
+                    if (ChillKeywords.Any(k => MatchesKeyword(combined, k)))
                         score += 30.0;
                 }
                 else if (raw.Contains("кибер") || raw.Contains("cyber") || raw.Contains("synth"))
                 {
-                    if (CyberKeywords.Any(k => combined.Contains(k)))
+                    if (CyberKeywords.Any(k => MatchesKeyword(combined, k)))
                         score += 30.0;
                 }
 
@@ -272,7 +334,7 @@ namespace PersikMusic.Services
             string desc;
             string tip;
 
-            if (EnergyKeywords.Any(k => combined.Contains(k)))
+            if (EnergyKeywords.Any(k => MatchesKeyword(combined, k)))
             {
                 mood = "⚡ Энергия & Высокий Драйв";
                 desc = "Мощная ритмическая секция, выраженный суб-бас и динамика. Заряжает энергией и держит в тонусе.";
@@ -280,7 +342,7 @@ namespace PersikMusic.Services
                 tags.Add("⚡ Драйв");
                 tags.Add("🔥 Мощный бит");
             }
-            else if (ChillKeywords.Any(k => combined.Contains(k)))
+            else if (ChillKeywords.Any(k => MatchesKeyword(combined, k)))
             {
                 mood = "🌙 Глубокий Чилл & Релакс";
                 desc = "Мягкое акустическое пространство, теплые средние частоты и успокаивающий темп.";
@@ -288,7 +350,7 @@ namespace PersikMusic.Services
                 tags.Add("🌙 Чилл");
                 tags.Add("🌿 Релакс");
             }
-            else if (CyberKeywords.Any(k => combined.Contains(k)))
+            else if (CyberKeywords.Any(k => MatchesKeyword(combined, k)))
             {
                 mood = "🚀 Киберпанк & Синтвейв";
                 desc = "Аналоговые синтезаторы, футуристическая 3D-панорама и глубокий синтетический бас.";
@@ -340,15 +402,15 @@ namespace PersikMusic.Services
 
             foreach (var k in EnergyKeywords)
             {
-                if (combined.Contains(k)) set.Add("energy");
+                if (MatchesKeyword(combined, k)) set.Add("energy");
             }
             foreach (var k in ChillKeywords)
             {
-                if (combined.Contains(k)) set.Add("chill");
+                if (MatchesKeyword(combined, k)) set.Add("chill");
             }
             foreach (var k in CyberKeywords)
             {
-                if (combined.Contains(k)) set.Add("cyber");
+                if (MatchesKeyword(combined, k)) set.Add("cyber");
             }
             return set;
         }

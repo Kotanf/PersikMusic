@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="336" viewBox="0 0 1200 336" role="img" aria-label="Персик Музыка 10.0.1010.1 — Моя волна и автомикс">
+<defs>
+ <linearGradient id="bg" x2="1" y2=".5"><stop stop-color="#151220"/><stop offset="1" stop-color="#412441"/></linearGradient>
+ <radialGradient id="disc" cx=".28" cy=".22" r=".86"><stop stop-color="#ffe2a6"/><stop offset=".46" stop-color="#ff9262"/><stop offset="1" stop-color="#df4674"/></radialGradient>
+ <linearGradient id="line"><stop stop-color="#ffd1a0"/><stop offset="1" stop-color="#e8b3ff"/></linearGradient>
+ <clipPath id="frame"><rect width="1200" height="336" rx="26"/></clipPath>
+</defs>
+<g clip-path="url(#frame)">
+<rect width="1200" height="336" fill="url(#bg)"/>
+<circle cx="955" cy="170" r="143" fill="url(#disc)"/>
+<g fill="none" stroke="#632344" opacity=".34"><circle cx="955" cy="170" r="53"/><circle cx="955" cy="170" r="59"/><circle cx="955" cy="170" r="65"/><circle cx="955" cy="170" r="71"/><circle cx="955" cy="170" r="77"/><circle cx="955" cy="170" r="83"/><circle cx="955" cy="170" r="89"/><circle cx="955" cy="170" r="95"/><circle cx="955" cy="170" r="101"/><circle cx="955" cy="170" r="107"/><circle cx="955" cy="170" r="113"/><circle cx="955" cy="170" r="119"/><circle cx="955" cy="170" r="125"/><circle cx="955" cy="170" r="131"/><circle cx="955" cy="170" r="137"/></g>
+<circle cx="955" cy="170" r="44" fill="#23152c"/><circle cx="955" cy="170" r="9" fill="#ffb57e"/>
+<g fill="none" stroke="url(#line)" stroke-width="2"><path opacity="0.38" d="M630 168 C755 160 760 353 894 258 S1083 44 1220 155"/><path opacity="0.42" d="M630 172 C755 150 760 346 894 256 S1083 53 1220 159"/><path opacity="0.45" d="M630 176 C755 140 760 339 894 254 S1083 62 1220 163"/><path opacity="0.48" d="M630 180 C755 130 760 332 894 252 S1083 71 1220 167"/><path opacity="0.52" d="M630 184 C755 120 760 325 894 250 S1083 80 1220 171"/><path opacity="0.56" d="M630 188 C755 110 760 318 894 248 S1083 89 1220 175"/><path opacity="0.59" d="M630 192 C755 100 760 311 894 246 S1083 98 1220 179"/><path opacity="0.62" d="M630 196 C755 90 760 304 894 244 S1083 107 1220 183"/><path opacity="0.66" d="M630 200 C755 80 760 297 894 242 S1083 116 1220 187"/><path opacity="0.70" d="M630 204 C755 70 760 290 894 240 S1083 125 1220 191"/><path opacity="0.73" d="M630 208 C755 60 760 283 894 238 S1083 134 1220 195"/><path opacity="0.77" d="M630 212 C755 50 760 276 894 236 S1083 143 1220 199"/><path opacity="0.80" d="M630 216 C755 40 760 269 894 234 S1083 152 1220 203"/><path opacity="0.84" d="M630 220 C755 30 760 262 894 232 S1083 161 1220 207"/><path opacity="0.87" d="M630 224 C755 20 760 255 894 230 S1083 170 1220 211"/><path opacity="0.91" d="M630 228 C755 10 760 248 894 228 S1083 179 1220 215"/></g>
+<g font-family="Segoe UI,DejaVu Sans,sans-serif">
+<text x="64" y="79" font-weight="600" font-size="21" letter-spacing="3" fill="#ffb47f">WINDOWS 11   /   10.0.1010.1</text>
+<text x="60" y="184" font-weight="700" font-size="70" letter-spacing="-3" fill="#fff7f1">Персик Музыка</text>
+<text x="64" y="256" font-size="28" fill="#f3d9ee">Моя волна · Автомикс · Плавные переходы</text>
+</g></g></svg>

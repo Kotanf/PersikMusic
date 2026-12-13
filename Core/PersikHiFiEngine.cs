@@ -17,10 +17,6 @@ namespace PersikMusic.Core
     //    "lossless" was inaccurate. Now, when every parameter is neutral,
     //    the engine auto-switches to a pure Array.Copy passthrough with
     //    zero floating-point operations on the audio path.
-    //  - Removed dead/misleading line in LookaheadLeveller.Process
-    //    (`_runningPeak -= _peakWindow[_peakPos]`) that had no effect
-    //    because _runningPeak was unconditionally overwritten a few lines
-    //    later. Confusing, not a functional bug, but cleaned up.
     //  - Hardened TruePeakSafetyNet against a track-boundary click: the
     //    _hist ring could carry stale samples from the previous track into
     //    the first frames of a new one if Reset() was skipped or called at
@@ -233,6 +229,9 @@ namespace PersikMusic.Core
         private readonly DcBlocker[] _dc;
         private readonly BassShelf[] _bass;
         private readonly LookaheadLeveller _leveller;
+        private int _tailSamples;
+        private int _resetPending;
+        internal void ResetOnNextRead() => Interlocked.Exchange(ref _resetPending, 1);
         private readonly TruePeakSafetyNet _safetyNet;
         private readonly DolbyAtmosSpatializer _atmosSpatializer;
 
@@ -294,6 +293,7 @@ namespace PersikMusic.Core
             foreach (var dc in _dc) dc.Reset();
             foreach (var bass in _bass) bass.Reset();
             _leveller.Reset();
+            _tailSamples = 0;
             _safetyNet.Reset();
             _atmosSpatializer.Reset();
             _lastBlockWasBitPerfect = false;
@@ -316,8 +316,26 @@ namespace PersikMusic.Core
             // contract for arbitrary offsets and counts.
             count = Math.Min(count, _readBuf.Length);
 
+            if (Interlocked.Exchange(ref _resetPending, 0) != 0) Reset();
+            bool doLevel = Volatile.Read(ref _enableLeveller) && Mode != BypassMode.TruePassthrough;
+            if (!doLevel && _tailSamples != 0)
+            {
+                _leveller.Reset();
+                _tailSamples = 0;
+            }
+            count -= count % _channels;
+            if (count == 0) return 0;
             int read = _source.Read(_readBuf.AsSpan(0, count));
-            if (read <= 0) return 0;
+            if (read <= 0)
+            {
+                // Drain the delayed audio once, even when the last read was shorter than the delay.
+                if (_tailSamples == 0) return 0;
+                read = Math.Min(count, _tailSamples);
+                _tailSamples -= read;
+                _readBuf.AsSpan(0, read).Clear();
+            }
+            else if (doLevel)
+                _tailSamples = _leveller.DelayFrames * _channels;
 
             // Drop incomplete trailing frame (shouldn't happen with well-behaved decoders)
             read -= read % _channels;
@@ -334,7 +352,6 @@ namespace PersikMusic.Core
             float bassDb = Volatile.Read(ref _bassShelfDb);
             float lvlCeil = Volatile.Read(ref _levellerCeilingLinear);
             float sntCeil = Volatile.Read(ref _safetyNetCeilingLinear);
-            bool doLevel = Volatile.Read(ref _enableLeveller);
             bool doDither = Volatile.Read(ref _enableDither);
 
             bool bypassIn = MathF.Abs(inGain - 1f) < 1e-7f;
@@ -378,7 +395,9 @@ namespace PersikMusic.Core
                 // well-mastered source shouldn't exceed 0 dBFS undetected —
                 // if it does, that's a source problem, not something this
                 // engine should silently "fix" while claiming lossless).
-                Array.Copy(_readBuf, 0, buffer, offset, read);
+                if (!ReferenceEquals(buffer, _readBuf) || offset != 0)
+                    Array.Copy(_readBuf, 0, buffer, offset, read);
+                MeasurePeaks(buffer, offset, frames);
                 _lastBlockWasBitPerfect = true;
                 return read;
             }
@@ -432,7 +451,7 @@ namespace PersikMusic.Core
             // Writes result directly into output buffer.
             if (doLevel)
                 _leveller.Process(_readBuf, 0, buffer, offset, frames, lvlCeil);
-            else
+            else if (!ReferenceEquals(buffer, _readBuf) || offset != 0)
                 Array.Copy(_readBuf, 0, buffer, offset, frames * _channels);
 
             // Stage 8 — Optional TPDF dither. It must run before the safety
@@ -465,7 +484,12 @@ namespace PersikMusic.Core
                 }
             }
 
-            // Audio metering for UI
+            MeasurePeaks(buffer, offset, frames);
+            return read;
+        }
+
+        private void MeasurePeaks(float[] buffer, int offset, int frames)
+        {
             float lPeak = 0f, rPeak = 0f;
             for (int i = 0; i < frames; i++)
             {
@@ -480,8 +504,6 @@ namespace PersikMusic.Core
             }
             _leftPeak = lPeak;
             _rightPeak = _channels > 1 ? rPeak : lPeak;
-
-            return read;
         }
 
         // ── ISampleProvider.Read (Span overload) ──────────────────────────────
@@ -692,7 +714,7 @@ namespace PersikMusic.Core
         private readonly int _lookaheadSamples;
         private readonly float _attackCoeff;
         private readonly float _releaseCoeff;
-        private const float KneeDb = 6f;  // soft-knee width
+        internal int DelayFrames => _lookaheadSamples;
 
         // Circular delay buffer [channel * LookaheadSamples]
         private readonly float[] _delayBuf;
@@ -701,9 +723,10 @@ namespace PersikMusic.Core
         // Gain envelope (1 value tracks all channels — linked for stereo coherence)
         private float _gainEnv = 1f;
 
-        // Peak hold: running max over the lookahead window
-        private readonly float[] _peakWindow;   // circular, length = LookaheadSamples
-        private int _peakPos;
+        // A decreasing deque contains peaks from the delayed frame through the current one.
+        private readonly (long Frame, float Value)[] _peaks;
+        private int _head, _size;
+        private long _frame;
 
         public LookaheadLeveller(int channels, int sampleRate)
         {
@@ -718,15 +741,15 @@ namespace PersikMusic.Core
             _releaseCoeff = MathF.Exp(-1f / (ReleaseMs * 0.001f * sampleRate));
 
             _delayBuf = new float[_lookaheadSamples * channels];
-            _peakWindow = new float[_lookaheadSamples];
+            _peaks = new (long, float)[_lookaheadSamples + 1];
         }
 
         public void Reset()
         {
             Array.Clear(_delayBuf, 0, _delayBuf.Length);
-            Array.Clear(_peakWindow, 0, _peakWindow.Length);
+            _head = _size = 0;
+            _frame = 0;
             _delayPos = 0;
-            _peakPos = 0;
             _gainEnv = 1f;
         }
 
@@ -739,9 +762,6 @@ namespace PersikMusic.Core
             float[] dst, int dstOffset,
             int frames, float ceiling)
         {
-            float halfKneeLinear = AudioUtils.DbToLinear(-KneeDb * 0.5f); // knee start
-            // knee end = ceiling (linear)
-
             for (int f = 0; f < frames; f++)
             {
                 int si = srcOffset + f * _channels;
@@ -755,59 +775,17 @@ namespace PersikMusic.Core
                     if (abs > inPeak) inPeak = abs;
                 }
 
-                // ── 2. Write incoming into delay line ─────────────────────
-                int db = _delayPos * _channels;
-                for (int c = 0; c < _channels; c++)
-                    _delayBuf[db + c] = src[si + c];
-
-                // ── 3. Update peak window (retire oldest, insert new) ─────
-                //     Removed the previous dead `_runningPeak -=` line: it
-                //     had no observable effect since the running max below
-                //     unconditionally overwrites it. We recompute the
-                //     window max directly, scanning the ring starting at
-                //     _peakPos (see fix below) — O(lookaheadSamples) per
-                //     frame, which at 3 ms lookahead is ~132 frames @
-                //     44.1 kHz, a non-issue for real-time performance.
-                _peakWindow[_peakPos] = inPeak;
-
-                // Обходим кольцо от самой старой ячейки к самой новой
-                // (начиная с _peakPos), а не индексы 0.._lookaheadSamples-1
-                // подряд. При обходе "подряд" порядок сканирования не
-                // привязан к реальному кольцевому положению, и один и тот
-                // же семпл на разных кадрах эффективно оказывается на
-                // разном "возрастном" расстоянии от начала окна — итоговый
-                // max() почти всегда совпадает, но вблизи потолка это
-                // вносит микро-джиттер в _gainEnv кадр-к-кадру (огибающая
-                // чуть иначе стартует attack/release), что на закрытых
-                // наушниках/IEM слышно как лёгкое затуманивание транзиентов.
-                float lookaheadPeak = 0f;
-                int scan = _peakPos;
-                for (int i = 0; i < _lookaheadSamples; i++)
+                if (_size > 0 && _peaks[_head].Frame < _frame - _lookaheadSamples)
                 {
-                    if (_peakWindow[scan] > lookaheadPeak) lookaheadPeak = _peakWindow[scan];
-                    if (++scan >= _lookaheadSamples) scan = 0;
+                    _head = (_head + 1) % _peaks.Length;
+                    _size--;
                 }
-
-                // ── 4. Compute target gain with soft knee ─────────────────
-                float targetGain;
-                if (lookaheadPeak <= halfKneeLinear * ceiling)
-                {
-                    // Below knee — unity gain
-                    targetGain = 1f;
-                }
-                else if (lookaheadPeak < ceiling)
-                {
-                    // In knee — blend from unity to ceiling/peak
-                    float t = (lookaheadPeak - halfKneeLinear * ceiling)
-                            / (ceiling - halfKneeLinear * ceiling);
-                    targetGain = 1f - t * t * (1f - ceiling / MathF.Max(lookaheadPeak, 1e-9f));
-                }
-                else
-                {
-                    // Above ceiling — full gain reduction, no clipping
-                    targetGain = ceiling / MathF.Max(lookaheadPeak, 1e-9f);
-                }
-                targetGain = Math.Clamp(targetGain, 0f, 1f);
+                while (_size > 0 && _peaks[(_head + _size - 1) % _peaks.Length].Value <= inPeak)
+                    _size--;
+                _peaks[(_head + _size) % _peaks.Length] = (_frame++, inPeak);
+                _size++;
+                float peak = _peaks[_head].Value;
+                float targetGain = peak > ceiling ? ceiling / peak : 1f;
 
                 // ── 5. Smooth gain envelope ───────────────────────────────
                 if (targetGain < _gainEnv)
@@ -817,14 +795,15 @@ namespace PersikMusic.Core
 
                 _gainEnv = Math.Clamp(_gainEnv, 0f, 1f);
 
-                // ── 6. Read delayed sample, apply gain, write output ──────
-                int outDb = _delayPos * _channels;   // oldest slot = what we output
+                // Read before replacing the oldest frame. src and dst may alias.
+                int slot = _delayPos * _channels;
                 for (int c = 0; c < _channels; c++)
-                    dst[di + c] = _delayBuf[outDb + c] * _gainEnv;
-
-                // Advance circular buffer
+                {
+                    float delayed = _delayBuf[slot + c];
+                    _delayBuf[slot + c] = src[si + c];
+                    dst[di + c] = delayed * _gainEnv;
+                }
                 if (++_delayPos >= _lookaheadSamples) _delayPos = 0;
-                if (++_peakPos >= _lookaheadSamples) _peakPos = 0;
             }
         }
     }

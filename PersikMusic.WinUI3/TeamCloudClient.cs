@@ -58,6 +58,7 @@ internal sealed class TeamCloudClient
             Title = track.Title,
             Artist = track.Artist,
             CloudPath = track.CloudPath,
+            CoverKey = track.CoverKey ?? string.Empty,
             FolderName = track.CloudPath.Contains('/') ? track.CloudPath[..track.CloudPath.LastIndexOf('/')] : string.Empty,
             QualityBadge = Path.GetExtension(track.CloudPath).TrimStart('.').ToUpperInvariant(),
             IsHiRes = false
@@ -105,6 +106,28 @@ internal sealed class TeamCloudClient
         return null;
     }
 
+    public async Task<string?> GetArtworkUrlAsync(string key, CancellationToken token)
+    {
+        try
+        {
+            var result = await GetAsync<StreamLink>("api/media/cover-url?key=" + Uri.EscapeDataString(key), token)
+                .ConfigureAwait(false);
+            return result?.Url;
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    public async Task<List<string>> GetResourcesAsync(string folder, CancellationToken token) =>
+        await GetAsync<List<string>>("api/media/resources?folder=" + Uri.EscapeDataString(folder), token)
+            .ConfigureAwait(false) ?? [];
+
+    public async Task<string?> GetResourceTextAsync(string key, CancellationToken token) =>
+        (await GetAsync<LyricsResult>("api/media/lyrics?key=" + Uri.EscapeDataString(key), token)
+            .ConfigureAwait(false))?.Text;
+
     private string GetSession() => _token ?? throw new UnauthorizedAccessException("Войдите в командное облако.");
 
     private void EnsureCurrentSession(string accessToken)
@@ -133,7 +156,7 @@ internal sealed class TeamCloudClient
     }
 
     private sealed record SignInResult(string AccessToken);
-    private sealed record CloudTrack(string Id, string Title, string Artist, string CloudPath);
+    private sealed record CloudTrack(string Id, string Title, string Artist, string CloudPath, string? CoverKey);
     private sealed record StreamLink(string Url, DateTimeOffset ExpiresAtUtc);
     private sealed record LyricsResult(string? Text);
 }

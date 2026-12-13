@@ -1,8 +1,8 @@
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media.Imaging;
 using PersikMusic.Core;
 using PersikMusic.Core.Audio;
 using PersikMusic.Core.Networking;
@@ -25,6 +25,7 @@ public sealed partial class MainWindow : Window
     private User? _user;
     private CancellationTokenSource? _playRequest;
     private List<SongItem> _queue = [];
+    private string? _playNextTrackId;
     private SongItem? _current;
     private SongItem? _pending;
     private bool _ready;
@@ -38,8 +39,18 @@ public sealed partial class MainWindow : Window
     {
         _launchFiles = launchFiles ?? [];
         InitializeComponent();
+        HomeCloudFolders.ItemsSource = CloudFolders.Listed;
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(WindowTitleBar);
+        AppWindow.Changed += (window, change) =>
+        {
+            if (_closed || !change.DidPresenterChange) return;
+            bool mini = window.Presenter.Kind == AppWindowPresenterKind.CompactOverlay;
+            Navigation.Visibility = PlayerBar.Visibility = ShowWhen(!mini);
+            CompactPlayer.Visibility = ShowWhen(mini);
+            UpdateMeterState();
+            if (mini) AnimateEntry(CompactPlayer);
+        };
 
         _settings.LocalTrackPaths ??= [];
         _settings.GuestFavorites ??= [];
@@ -51,6 +62,7 @@ public sealed partial class MainWindow : Window
         ShuffleButton.IsChecked = _settings.Shuffle;
         RepeatButton.IsChecked = _settings.RepeatOne;
         MediaKeysToggle.IsOn = _settings.EnableSmtc;
+        SmoothToggle.IsOn = _settings.SmoothTransitions;
         ExclusiveToggle.IsOn = _settings.ExclusiveAudioMode;
         ThemePicker.SelectedItem = ThemePicker.Items.OfType<ComboBoxItem>()
             .FirstOrDefault(item => Equals(item.Tag, _settings.Theme)) ?? ThemePicker.Items[0];
@@ -63,11 +75,13 @@ public sealed partial class MainWindow : Window
             _searchDelay.Stop();
             UpdateTrackList();
         };
-        _timer.Tick += (_, _) =>
+        _meter.Tick += MeterTick;
+        _timer.Tick += async (_, _) =>
         {
             SamplePlayback();
             if (_pending != null || _audio?.IsPlaying() == true || _lastPlaying)
                 UpdatePlayer();
+            if (ShouldBlendNext()) await MoveAsync(1, ended: true);
         };
         _ready = true;
         ApplyTheme();
@@ -78,6 +92,7 @@ public sealed partial class MainWindow : Window
     private async void StartAsync(object sender, RoutedEventArgs args)
     {
         Root.Loaded -= StartAsync;
+        RefreshModelState();
         foreach (string path in _settings.LocalTrackPaths)
             AddLocalFile(path);
         UpdateFolders();
@@ -109,6 +124,7 @@ public sealed partial class MainWindow : Window
                 _audio = new PersikMusicService(enableDirectStorage: false);
                 ShowError("Проверьте настройки S3. Локальные файлы доступны.", ex);
             }
+            _audio.SmoothTransitions = _settings.SmoothTransitions;
             _audio.TrackEnded += OnTrackEnded;
             _audio.PlaybackError += OnPlaybackError;
             _audio.SetVolume((float)(VolumeSlider.Value / 100));
@@ -143,34 +159,32 @@ public sealed partial class MainWindow : Window
                 if (_closed) return;
             }
         }
-        var devices = await Task.Run(() => WindowsAudioDeviceManager.GetOutputDevices(probeExclusive: false));
-        if (_closed)
-            return;
-
-        _loadingDevices = true;
-        DevicePicker.ItemsSource = devices;
-        DevicePicker.SelectedItem = devices.FirstOrDefault(device => device.Id == _settings.AudioDeviceId)
-            ?? devices.FirstOrDefault(device => device.IsDefault);
-        _loadingDevices = false;
+        Windows.Media.Devices.MediaDevice.DefaultAudioRenderDeviceChanged += DefaultOutputChanged;
+        await RefreshOutputsAsync();
+        if (_closed) return;
 
         if (_audio?.HasDirectStorage == true)
             await LoadCloudAsync();
     }
 
-    private async Task PlayAsync(SongItem track, IReadOnlyList<SongItem>? queue = null, bool restorePosition = false)
+    private async Task PlayAsync(SongItem track, IReadOnlyList<SongItem>? queue = null, bool restorePosition = false, bool completed = false)
     {
         if (_audio is not { } audio || _closed)
             return;
 
-        SavePosition();
+        if (!completed) SavePosition();
         SamplePlayback();
         if (queue != null)
+        {
             _queue = [.. queue];
+            _playNextTrackId = null;
+        }
         _playRequest?.Cancel();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _playRequest = request;
         var token = request.Token;
         _pending = track;
+        ClearArtwork();
         UpdatePlayer();
 
         try
@@ -186,6 +200,7 @@ public sealed partial class MainWindow : Window
                 return;
 
             _current = track;
+            UpdateHeadphoneDetails();
             ResetPlaybackSample();
             if (restorePosition && _settings.RememberPosition &&
                 _settings.ResumePositions.TryGetValue(track.Id, out double seconds) &&
@@ -193,12 +208,13 @@ public sealed partial class MainWindow : Window
                 audio.Seek(seconds * 100 / audio.TotalTime.TotalSeconds);
 
             _settings.RecentTrackIds = _settings.RecentTrackIds.Prepend(track.Id)
-                .Distinct(StringComparer.OrdinalIgnoreCase).Take(100).ToList();
+                .Distinct(IdComparer).Take(100).ToList();
             AppSettingsService.Save(_settings);
             if (_page == "home")
                 UpdateHome();
-            Cover.Source = Uri.TryCreate(track.CoverUrl, UriKind.Absolute, out var coverUri) &&
-                coverUri.Scheme == Uri.UriSchemeHttps ? new BitmapImage(coverUri) : null;
+            if (_page == "queue")
+                UpdateTrackList();
+            _ = LoadArtworkAsync(track);
             _mediaControls.UpdateMetadata(track.Title, track.Artist);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -207,7 +223,7 @@ public sealed partial class MainWindow : Window
             if (!token.IsCancellationRequested)
             {
                 _current = null;
-                Cover.Source = null;
+                ClearArtwork();
                 ShowNotice(ex.Message, InfoBarSeverity.Warning);
                 UpdateCloudAccount();
             }
@@ -217,7 +233,7 @@ public sealed partial class MainWindow : Window
             if (!token.IsCancellationRequested)
             {
                 _current = null;
-                Cover.Source = null;
+                ClearArtwork();
                 ShowError("Не удалось воспроизвести трек.", ex);
             }
         }
@@ -255,7 +271,15 @@ public sealed partial class MainWindow : Window
             return;
         }
         int next = index + step;
-        if (step > 0 && _settings.Shuffle && _queue.Count > 1 && index >= 0)
+        int requested = step > 0 && _playNextTrackId != null
+            ? _queue.FindIndex(track => IdComparer.Equals(track.Id, _playNextTrackId))
+            : -1;
+        if (requested >= 0)
+        {
+            next = requested;
+            _playNextTrackId = null;
+        }
+        else if (step > 0 && _settings.Shuffle && _queue.Count > 1)
             next = (index + Random.Shared.Next(1, _queue.Count)) % _queue.Count;
 
         if (ended && next >= _queue.Count)
@@ -264,7 +288,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        await PlayAsync(_queue[(next + _queue.Count) % _queue.Count]);
+        await PlayAsync(_queue[(next + _queue.Count) % _queue.Count], completed: ended);
     }
 
     private async Task StartOrResumeAsync()
@@ -278,7 +302,7 @@ public sealed partial class MainWindow : Window
             await PlayAsync(_current);
         else
         {
-            var available = _visibleTracks.Count > 0 ? _visibleTracks : Catalog.ToList();
+            var available = _queue.Count > 0 ? _queue : _visibleTracks.Count > 0 ? _visibleTracks : Catalog.ToList();
             if (available.FirstOrDefault() is { } first)
                 await PlayAsync(first, available, restorePosition: true);
         }
@@ -308,7 +332,7 @@ public sealed partial class MainWindow : Window
         SamplePlayback();
         _playRequest?.Cancel();
         _current = null;
-        Cover.Source = null;
+        ClearArtwork();
         await Task.Run(audio.Stop);
         if (!_closed)
             UpdatePlayer();
@@ -365,6 +389,19 @@ public sealed partial class MainWindow : Window
             _mediaControls.UpdateMetadata(track.Title, track.Artist);
     }
 
+    private void ToggleMiniPlayer(object sender, RoutedEventArgs args)
+    {
+        try
+        {
+            AppWindow.SetPresenter(AppWindow.Presenter.Kind == AppWindowPresenterKind.CompactOverlay
+                ? AppWindowPresenterKind.Default : AppWindowPresenterKind.CompactOverlay);
+        }
+        catch (Exception ex)
+        {
+            ShowError("Windows не удалось переключить режим окна.", ex);
+        }
+    }
+
     private void UpdatePlayer()
     {
         var track = _pending ?? _current;
@@ -382,6 +419,7 @@ public sealed partial class MainWindow : Window
             PlayIcon.Symbol = playing ? Symbol.Pause : Symbol.Play;
             string playLabel = playing ? "Приостановить" : "Воспроизвести";
             AutomationProperties.SetName(PlayButton, playLabel);
+            AutomationProperties.SetName(MiniPlayButton, playLabel);
             ToolTipService.SetToolTip(PlayButton, playLabel);
         }
         PlayButton.IsEnabled = _pending == null && (_current != null || Catalog.Any());
@@ -442,7 +480,7 @@ public sealed partial class MainWindow : Window
 
     private void ShowError(string message, Exception ex)
     {
-        System.Diagnostics.Trace.TraceError(ex.ToString());
+        System.Diagnostics.Trace.TraceError("{0} ({1}, 0x{2:X8})", message, ex.GetType().Name, ex.HResult);
         ShowNotice(message, InfoBarSeverity.Error);
     }
 
@@ -456,7 +494,9 @@ public sealed partial class MainWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         _closed = true;
+        Windows.Media.Devices.MediaDevice.DefaultAudioRenderDeviceChanged -= DefaultOutputChanged;
         _timer.Stop();
+        _meter.Stop();
         _searchDelay.Stop();
         SamplePlayback();
         _listening.Save();

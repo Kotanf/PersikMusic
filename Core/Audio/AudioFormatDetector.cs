@@ -32,6 +32,7 @@ namespace PersikMusic.Core.Audio
             AudioContainerType.Wave => "audio/wav",
             AudioContainerType.Mp3 => "audio/mpeg",
             AudioContainerType.Ogg => "audio/ogg",
+            AudioContainerType.AacM4a when PreferredExtension == ".aac" => "audio/aac",
             AudioContainerType.AacM4a => "audio/mp4",
             _ => "application/octet-stream"
         };
@@ -54,6 +55,9 @@ namespace PersikMusic.Core.Audio
 
         public static readonly AudioFormatInfo Ogg = new(
             AudioContainerType.Ogg, ".ogg", "OGG Vorbis", false, 16);
+
+        public static readonly AudioFormatInfo Adts = new(
+            AudioContainerType.AacM4a, ".aac", "AAC (ADTS)", false, 16);
 
         public static readonly AudioFormatInfo AacM4a = new(
             AudioContainerType.AacM4a, ".m4a", "AAC/M4A Audio", false, 16);
@@ -112,7 +116,7 @@ namespace PersikMusic.Core.Audio
             {
                 // ADTS AAC: layer = 00. MP3: layer != 00. Раньше ADTS ошибочно определялся как MP3.
                 if ((header[1] & 0x06) == 0)
-                    return new AudioFormatInfo(AudioContainerType.AacM4a, ".aac", "AAC (ADTS)", false, 16);
+                    return AudioFormatInfo.Adts;
 
                 // MP3 frame sync: версия не «reserved» (01), layer не «reserved» (00)
                 if ((header[1] & 0x18) != 0x08)
@@ -171,7 +175,8 @@ namespace PersikMusic.Core.Audio
                 ".wav" => AudioFormatInfo.Wave,
                 ".mp3" => AudioFormatInfo.Mp3,
                 ".ogg" or ".opus" => AudioFormatInfo.Ogg,
-                ".m4a" or ".aac" => AudioFormatInfo.AacM4a,
+                ".aac" => AudioFormatInfo.Adts,
+                ".m4a" => AudioFormatInfo.AacM4a,
                 _ => AudioFormatInfo.Unknown
             };
         }

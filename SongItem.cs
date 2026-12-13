@@ -16,7 +16,12 @@ namespace PersikMusic.Models
         public string QualityBadge { get; set; } = "FLAC 24-bit";
         public bool IsHiRes { get; set; } = true;
         public string FolderName { get; set; } = "ALL";
+        public string ArtistAndCloudFolder => string.IsNullOrEmpty(CloudPath) || string.IsNullOrEmpty(FolderName) || Artist == FolderName
+            ? Artist
+            : $"{Artist} · {FolderName}";
         public string DurationFormatted { get; set; } = "--:--";
+
+        public override string ToString() => $"{Title} — {ArtistAndCloudFolder}";
 
         private int _displayIndex = 1;
         public int DisplayIndex

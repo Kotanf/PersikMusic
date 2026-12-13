@@ -6,14 +6,16 @@
   </PropertyGroup>
 
   <ItemGroup>
-	<PackageReference Include="AWSSDK.S3" Version="4.1.2.1" />
-	<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
+	<PackageReference Include="AWSSDK.S3" Version="4.1.4.3" />
+	<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.1" />
 	<PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
 	<PackageReference Include="MongoDB.Driver" Version="3.14.1" />
   </ItemGroup>
 
   <ItemGroup>
 	<Compile Include="..\Core\SecurityHelper.cs" Link="Core\SecurityHelper.cs" />
+	<Compile Include="..\Core\CloudArtworkIndex.cs" Link="Core\CloudArtworkIndex.cs" />
+	<Compile Include="..\Core\CloudFolders.cs" Link="Core\CloudFolders.cs" />
 	<Compile Include="..\Models\Playlist.cs" Link="Models\Playlist.cs" />
 	<Compile Include="..\Models\User.cs" Link="Models\User.cs" />
   </ItemGroup>

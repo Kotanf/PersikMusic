@@ -10,6 +10,112 @@ namespace PersikMusic.Tests
     public class DolbyAtmosSpatializerTests
     {
         [TestMethod]
+        public void LookaheadRetainsImpulseAcrossBlocksAndResets()
+        {
+            var limiter = new LookaheadLeveller(2, 48000);
+            float[] samples = new float[600];
+            samples[0] = 2;
+            samples[1] = -1;
+            limiter.Process(samples, 0, samples, 0, 100, 1);
+            limiter.Process(samples, 200, samples, 200, 200, 1);
+            Assert.AreEqual(288, Array.FindIndex(samples, x => x != 0));
+            Assert.IsTrue(samples[288] > 0 && samples[288] < 1.06f);
+            Assert.AreEqual(-samples[288] / 2, samples[289]);
+            limiter.Reset();
+            Array.Clear(samples);
+            limiter.Process(samples, 0, samples, 0, 300, 1);
+            Assert.IsTrue(Array.TrueForAll(samples, x => x == 0));
+        }
+
+        [TestMethod]
+        public void ShortTrackFlushesDelayedFramesOnce()
+        {
+            var signal = new NAudio.Wave.SampleProviders.SignalGenerator(48000, 2) { Gain = .3 };
+            var shortTrack = new NAudio.Wave.SampleProviders.OffsetSampleProvider(signal)
+                { TakeSamples = 64 };
+            var engine = new PersikHiFiEngine(shortTrack) { EnableLeveller = true };
+            float[] block = new float[512];
+            Assert.AreEqual(64, engine.Read(block));
+            Assert.AreEqual(288, engine.Read(block));
+            Assert.IsTrue(Array.Exists(block, x => Math.Abs(x) > .001f));
+            Assert.AreEqual(0, engine.Read(block));
+        }
+
+        [TestMethod]
+        public void AutomaticHeadphonesMatchWindowsOutputs()
+        {
+            foreach (var (name, expected) in new[]
+            {
+                ("AirPods Pro (3rd generation)", "AirPods Pro 3"), ("Apple A3439", "AirPods 5"),
+                ("Наушники (JBL TUNE770NC)", "JBL Tune"), ("JBL Quantum 810 Wireless", "JBL Quantum"),
+                ("Microsoft Surface Headphones 2", "Surface Headphones 2"),
+                ("Surface Earbuds", "Surface Earbuds"), ("Headset (Microsoft Modern USB Headset)", "Microsoft · гарнитура"),
+                ("Microsoft Xbox Wireless Headset", "Xbox Wireless Headset"), ("Xbox Stereo Headset", "Xbox Stereo Headset")
+            })
+                Assert.AreEqual(expected, HeadphoneProfile.ForOutput("headphones", name)?.Name);
+            foreach (string? name in new[] { null, "Microsoft HDMI Audio", "JBL Flip 6", "Xbox Controller", "Speakers" })
+                Assert.IsNull(HeadphoneProfile.ForOutput("headphones", name));
+        }
+
+        [TestMethod]
+        public void AutomaticProfilesKeepFullScaleAudioFinite()
+        {
+            foreach (int rate in new[] { 44100, 48000, 96000 })
+            {
+                var tone = new NAudio.Wave.SampleProviders.SignalGenerator(rate, 2) { Gain = 1, Frequency = 90 };
+                var engine = new PersikHiFiEngine(tone);
+                var buffer = new float[8192];
+                foreach (string name in new[] { "AirPods 5", "JBL Tune", "Surface Earbuds", "Xbox Wireless Headset" })
+                {
+                    var profile = HeadphoneProfile.ForOutput("headphones", name)!;
+                    profile.Apply(engine);
+                    Assert.IsTrue(engine.InputGainDb + profile.BassDb <= -1.49f);
+                    Assert.AreEqual(1f, engine.StereoWidth);
+                    Assert.AreEqual(buffer.Length, engine.Read(buffer));
+                    Assert.IsTrue(Array.Exists(buffer, x => Math.Abs(x) > .01f));
+                    Assert.IsTrue(Array.TrueForAll(buffer, x => float.IsFinite(x) && Math.Abs(x) <= 1));
+                }
+            }
+        }
+
+        [TestMethod]
+        public void AirPodsNameAndModelDetection()
+        {
+            foreach (var profile in HeadphoneProfile.AppleModels)
+            {
+                Assert.AreEqual(profile, HeadphoneProfile.ResolveApple("auto", $"Наушники ({profile.Name})"));
+                foreach (string model in profile.Models.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                    Assert.AreEqual(profile, HeadphoneProfile.ResolveApple("auto", $"Apple {model} Stereo"));
+            }
+            Assert.AreEqual("5", HeadphoneProfile.ResolveApple("auto", "AirPods 5 with Wireless Charging Case").Id);
+            Assert.AreEqual("4anc", HeadphoneProfile.ResolveApple("auto", "AIRPODS 4 ANC").Id);
+            Assert.AreEqual("pro3", HeadphoneProfile.ResolveApple("auto", "AirPods Pro (3rd generation)").Id);
+            Assert.AreEqual("max2", HeadphoneProfile.ResolveApple("max2", "AirPods 4").Id);
+            foreach (string? unknown in new[] { null, "AirPods Pro", "AirPods 50", "AirPods Max", "USB headset" })
+                Assert.AreEqual(HeadphoneProfile.Classic, HeadphoneProfile.ResolveApple("auto", unknown));
+        }
+
+        [TestMethod]
+        public void AirPodsProfilesSwitchOnRunningStereoEngine()
+        {
+            var tone = new NAudio.Wave.SampleProviders.SignalGenerator(48000, 2)
+                { Frequency = 440, Gain = 0.4 };
+            var engine = new PersikHiFiEngine(tone);
+            float[] buffer = new float[8192];
+            foreach (var profile in HeadphoneProfile.AppleModels)
+            {
+                profile.Apply(engine);
+                Assert.IsTrue(engine.EnableLeveller && engine.EnableDolbyAtmos);
+                Assert.AreEqual(profile.BassDb, engine.BassShelfDb);
+                Assert.AreEqual(profile.Stereo, engine.StereoWidth);
+                Assert.AreEqual(profile.SoftenTreble, engine.AtmosSpatializer.EnableDeSibilance);
+                Assert.AreEqual(buffer.Length, engine.Read(buffer));
+                Assert.IsTrue(Array.Exists(buffer, x => Math.Abs(x) > .001f));
+                Assert.IsTrue(Array.TrueForAll(buffer, x => float.IsFinite(x) && Math.Abs(x) <= 1));
+            }
+        }
+
+        [TestMethod]
         public void DolbyAtmosSpatializer_ProcessesStereoWithoutClippingOrNaN()
         {
             var spatializer = new DolbyAtmosSpatializer(48000, 2)

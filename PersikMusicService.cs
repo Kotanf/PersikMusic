@@ -42,6 +42,7 @@ namespace PersikMusic.Services
             ".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wma", ".psc"
         };
 
+        private static readonly HttpClient MediaHttp = SecureHttpClientFactory.CreateForStreaming();
         private readonly AmazonS3Client? _s3Client;
 
         private readonly SemaphoreSlim _playLock = new(1, 1);
@@ -49,13 +50,9 @@ namespace PersikMusic.Services
         private readonly object _stateLock = new();
 
 
-        private readonly ConcurrentDictionary<string, string> _coverCache = new(StringComparer.OrdinalIgnoreCase);
-
         private readonly ConcurrentDictionary<string, string> _lyricsCache = new(StringComparer.OrdinalIgnoreCase);
 
         private readonly SemaphoreSlim _metadataLock = new(1, 1);
-
-        private bool _coversLoaded;
 
         private bool _lyricsLoaded;
 
@@ -68,6 +65,14 @@ namespace PersikMusic.Services
         private MediaFoundationReader? _reader;
 
         private VolumeSampleProvider? _volumeProvider;
+        private TransitionProvider? _transition;
+        private VolumeSampleProvider? _outgoingVolume;
+        private Task _retirement = Task.CompletedTask;
+        private CancellationTokenSource? _retirementStop;
+        private bool _activeExclusive;
+        public bool SmoothTransitions { get; set; }
+        public bool CanOverlap => SmoothTransitions && !_activeExclusive && !ExclusiveMode;
+        public bool IsTransitioning => !_retirement.IsCompleted;
 
         private PersikHiFiEngine? _hifiEngine;
 
@@ -103,11 +108,23 @@ namespace PersikMusic.Services
 
         public AudioFormatInfo CurrentFormat { get; private set; } = AudioFormatInfo.Unknown;
 
-        public string StreamQualityBadge { get; private set; } = "FLAC 24-bit";
+        private string _streamFormat = string.Empty;
+        public string StreamQualityBadge => ActiveDspPreset switch
+        {
+            _ when ActiveHeadphones is { } headphones => $"🎧 {headphones.Name} • {_streamFormat}",
+            "edifier" => $"🔊 EDIFIER 2.1 • {_streamFormat}",
+            "atmos" => $"🌌 DOLBY ATMOS • {_streamFormat}",
+            _ => _streamFormat
+        };
+
+        public HeadphoneProfile? ActiveHeadphones { get; private set; }
+        private MMDevice? _playingEndpoint;
+        public string? PlayingDeviceName { get; private set; }
+        public string? SelectedDeviceId { get; private set; }
+        public string? SelectedDeviceName { get; private set; }
 
         public bool IsBitPerfect => _hifiEngine != null && !_hifiEngine.EnableLeveller && _hifiEngine.BassShelfDb == 0 && _hifiEngine.StereoWidth == 1f;
 
-        public MMDevice? SelectedDevice { get; set; }
 
         public bool ExclusiveMode { get; set; }
 
@@ -121,27 +138,26 @@ namespace PersikMusic.Services
 
         public void ApplyDspPreset(string preset)
         {
+            lock (_stateLock)
+                ApplyPresetLocked(preset);
+        }
+
+        private void ApplyPresetLocked(string preset)
+        {
             ActiveDspPreset = preset.ToLowerInvariant();
+            bool headphones = HeadphoneProfile.IsHeadphoneMode(ActiveDspPreset);
+            ActiveHeadphones = headphones
+                ? HeadphoneProfile.ForOutput(ActiveDspPreset, PlayingDeviceName ?? SelectedDeviceName)
+                : null;
             if (_hifiEngine == null) return;
+            if (ActiveHeadphones is { } profile)
+            {
+                profile.Apply(_hifiEngine);
+                return;
+            }
+            _hifiEngine.InputGainDb = 0;
             switch (ActiveDspPreset)
             {
-                case "airpods":
-                    ActiveDspPreset = "airpods";
-                    _hifiEngine.EnableDolbyAtmos = true;
-                    _hifiEngine.AtmosSpatializer.TargetMode = SpatialTargetMode.Headphones;
-                    _hifiEngine.AtmosSpatializer.EnableDeSibilance = true;
-                    _hifiEngine.AtmosSpatializer.EnableSatellitePresence = false;
-                    _hifiEngine.AtmosSpatializer.EnableSubsonicProtection = false;
-                    _hifiEngine.AtmosSpatializer.SpatialWidth = 1.30f;
-                    _hifiEngine.AtmosSpatializer.HeightImmersion = 0.60f;
-                    _hifiEngine.AtmosSpatializer.RoomAmbience = 0.15f;
-                    _hifiEngine.AtmosSpatializer.CenterClarity = 1.08f;
-                    _hifiEngine.AtmosSpatializer.SubBassWeight = 1.20f;
-                    _hifiEngine.BassShelfDb = 1.5f;   // Harman In-Ear Target sub-bass (+3.5 dB combined)
-                    _hifiEngine.StereoWidth = 1.20f;
-                    _hifiEngine.EnableLeveller = true; // Защитный лимитер против перегруза
-                    _hifiEngine.Mode = PersikHiFiEngine.BypassMode.SoftLossless;
-                    break;
                 case "edifier":
                 case "xm6":
                 case "xm6pf":
@@ -211,7 +227,7 @@ namespace PersikMusic.Services
                     break;
                 case "bitperfect":
                 default:
-                    ActiveDspPreset = "bitperfect";
+                    if (!headphones) ActiveDspPreset = "bitperfect";
                     _hifiEngine.EnableDolbyAtmos = false;
                     _hifiEngine.AtmosSpatializer.EnableDeSibilance = false;
                     _hifiEngine.AtmosSpatializer.EnableSatellitePresence = false;
@@ -230,6 +246,8 @@ namespace PersikMusic.Services
             string name = deviceName.ToLowerInvariant();
             if (name.Contains("airpod"))
                 return "airpods";
+            if (HeadphoneProfile.ForOutput("headphones", deviceName) is { } profile)
+                return profile.Id is "jbl" or "microsoft" or "xbox" ? profile.Id : "airpods";
             if (name.Contains("edifier") || name.Contains("xm6"))
                 return "edifier";
             return null;
@@ -266,12 +284,11 @@ namespace PersikMusic.Services
                     endpoint = "https://" + endpoint;
                 }
                 if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var serviceUri) ||
-                    (serviceUri.Scheme != Uri.UriSchemeHttp &&
-                    serviceUri.Scheme != Uri.UriSchemeHttps) ||
+                    serviceUri.Scheme != Uri.UriSchemeHttps ||
                     serviceUri.UserInfo.Length != 0 || serviceUri.Query.Length != 0 || serviceUri.Fragment.Length != 0)
                 {
                     throw new ArgumentException(
-                        $"Некорректный S3 endpoint: {endpoint}",
+                        "Некорректный адрес сервиса S3.",
                         nameof(config));
                 }
                 string serviceUrl = serviceUri.ToString().TrimEnd('/');
@@ -287,7 +304,9 @@ namespace PersikMusic.Services
                     HttpClientFactory = new CloudflareAmazonHttpClientFactory()
                 };
 
-                AWSCredentials credentials = ResolveS3Credentials();
+                AWSCredentials credentials = AppSecrets.UseAnonymousS3
+                    ? new AnonymousAWSCredentials()
+                    : ResolveS3Credentials();
                 anonymousAccess = credentials is AnonymousAWSCredentials;
                 s3Client = new AmazonS3Client(credentials, s3Config);
             }
@@ -308,18 +327,19 @@ namespace PersikMusic.Services
             bool hasAccessKey = !string.IsNullOrWhiteSpace(accessKey);
             bool hasSecretKey = !string.IsNullOrWhiteSpace(secretKey);
             if (hasAccessKey != hasSecretKey)
-            {
-                System.Diagnostics.Debug.WriteLine(
-                    "S3: задан только один ключ (нужны Storage:AccessKey и Storage:SecretKey). Используется анонимный доступ.");
-                return new AnonymousAWSCredentials();
-            }
+                throw new ArgumentException("Для S3 нужны одновременно Storage:AccessKey и Storage:SecretKey.");
             if (hasAccessKey)
                 return new BasicAWSCredentials(accessKey, secretKey);
 
             string? envAccessKey = Environment.GetEnvironmentVariable("AWS_ACCESS_KEY_ID")?.Trim();
             string? envSecretKey = Environment.GetEnvironmentVariable("AWS_SECRET_ACCESS_KEY")?.Trim();
             if (!string.IsNullOrWhiteSpace(envAccessKey) && !string.IsNullOrWhiteSpace(envSecretKey))
-                return new BasicAWSCredentials(envAccessKey, envSecretKey);
+            {
+                string? token = Environment.GetEnvironmentVariable("AWS_SESSION_TOKEN")?.Trim();
+                return string.IsNullOrWhiteSpace(token)
+                    ? new BasicAWSCredentials(envAccessKey, envSecretKey)
+                    : new SessionAWSCredentials(envAccessKey, envSecretKey, token);
+            }
 
             System.Diagnostics.Debug.WriteLine("S3 keys are not configured; using anonymous access to the public bucket.");
             return new AnonymousAWSCredentials();
@@ -377,47 +397,6 @@ namespace PersikMusic.Services
             return Math.Clamp(current / total * 100.0, 0, 100);
         }
 
-        private async Task EnsureCoversLoadedAsync(CancellationToken cancellationToken)
-        {
-            var s3Client = _s3Client;
-            if (s3Client == null || _coversLoaded) return;
-            await _metadataLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
-            {
-                if (_coversLoaded) return;
-                var picResp = await s3Client.ListObjectsV2Async(new ListObjectsV2Request
-                {
-                    BucketName = _bucket,
-                    Prefix = "Pictures/"
-                }, cancellationToken).ConfigureAwait(false);
-                if (picResp?.S3Objects != null)
-                {
-                    foreach (var obj in picResp.S3Objects)
-                    {
-                        if (obj != null && obj.Size > 0 && !string.IsNullOrWhiteSpace(obj.Key) && !obj.Key.EndsWith("/"))
-                        {
-                            string nameWithoutExt = Path.GetFileNameWithoutExtension(obj.Key);
-                            _coverCache[nameWithoutExt] = obj.Key;
-                        }
-                    }
-                }
-                _coversLoaded = true;
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                _coversLoaded = true;
-                System.Diagnostics.Debug.WriteLine($"Could not load optional S3 cover metadata: {ex}");
-            }
-            finally
-            {
-                _metadataLock.Release();
-            }
-        }
-
         private async Task EnsureLyricsLoadedAsync(CancellationToken cancellationToken)
         {
             if (_lyricsLoaded) return;
@@ -471,127 +450,112 @@ namespace PersikMusic.Services
         }
 
         public async Task<List<SongItem>> GetSongsFromFolder(
-            string folderName,
+            string? folderName,
             CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
-
             if (_s3Client == null)
-            {
-                System.Diagnostics.Debug.WriteLine("S3 is not configured; the catalog is empty.");
-                return new List<SongItem>();
-            }
+                return [];
 
-            AmazonS3Client s3Client = _s3Client;
-
-            if (folderName == null)
-                folderName = string.Empty;
-            string normalizedFolder = folderName.Trim().Trim('/');
-            string prefix = normalizedFolder.Equals("ALL", StringComparison.OrdinalIgnoreCase)
-                ? string.Empty
-                : normalizedFolder + "/";
-            var result = new List<SongItem>();
-            string? continuationToken = null;
-            try
+            string folder = folderName?.Trim().Trim('/') ?? string.Empty;
+            string prefix = folder.Length == 0 ? string.Empty : folder + "/";
+            var tracks = new List<SongItem>();
+            var artworkKeys = new List<string>();
+            await foreach (string key in ListObjectKeysAsync(prefix, cancellationToken).ConfigureAwait(false))
             {
-                await EnsureCoversLoadedAsync(cancellationToken).ConfigureAwait(false);
-                do
+                if (CloudArtworkIndex.IsImageKey(key))
+                    artworkKeys.Add(key);
+                if (!AudioExtensions.Contains(Path.GetExtension(key)))
+                    continue;
+
+                var parts = key.Split('/');
+                string title = Path.GetFileNameWithoutExtension(key);
+                string artist = parts.Length > 1 && !parts[^2].Equals("ALL", StringComparison.OrdinalIgnoreCase)
+                    ? parts[^2]
+                    : "Persik Cloud";
+                string[] label = title.Split(" - ", 2, StringSplitOptions.TrimEntries);
+                if (label.Length == 2 && label[0].Length > 0 && label[1].Length > 0)
+                    (artist, title) = (label[0], label[1]);
+
+                string extension = Path.GetExtension(key);
+                tracks.Add(new SongItem
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var response = await s3Client.ListObjectsV2Async(
-                        new ListObjectsV2Request
-                        {
-                            BucketName = _bucket,
-                            Prefix = prefix,
-                            ContinuationToken = continuationToken
-                        },
-                        cancellationToken);
-                    if (response?.S3Objects != null)
-                    {
-                        foreach (var obj in response.S3Objects)
-                        {
-                            if (obj == null ||
-                                string.IsNullOrWhiteSpace(obj.Key) ||
-                                obj.Key.EndsWith("/") ||
-                                !AudioExtensions.Contains(Path.GetExtension(obj.Key)))
-                            {
-                                continue;
-                            }
-                            var parts = obj.Key.Split('/');
-                            string rawTitle = Path.GetFileNameWithoutExtension(obj.Key);
-                            string artist = "Persik Cloud";
-                            string title = rawTitle;
-                            if (rawTitle.Contains(" - "))
-                            {
-                                var split = rawTitle.Split(" - ", 2, StringSplitOptions.TrimEntries);
-                                artist = split[0];
-                                title = split[1];
-                            }
-                            else if (parts.Length >= 3)
-                            {
-                                artist = parts[^2];
-                            }
-                            else if (parts.Length == 2 && !string.Equals(parts[0], "ALL", StringComparison.OrdinalIgnoreCase))
-                            {
-                                artist = parts[0];
-                            }
-                            string ext = Path.GetExtension(obj.Key).ToLowerInvariant();
-                            string qualityBadge = ext switch
-                            {
-                                ".psc" => "FLAC 24-bit Hi-Res",
-                                ".flac" => "FLAC Lossless",
-                                ".wav" => "WAV 32-bit Float",
-                                ".mp3" => "MP3 320 kbps",
-                                _ => "Hi-Fi Audio"
-                            };
-                            string? coverUrl = null;
-                            string? coverKey = null;
-                            if (_coverCache.TryGetValue(rawTitle, out var matchedKey) ||
-                                _coverCache.TryGetValue(title, out matchedKey))
-                            {
-                                coverKey = matchedKey;
-                                coverUrl = GetPresignedUrl(matchedKey, 60 * 24);
-                            }
-                            result.Add(new SongItem
-                            {
-                                Id = obj.Key,
-                                Title = title,
-                                Artist = artist,
-                                QualityBadge = qualityBadge,
-                                IsHiRes = ext is ".psc" or ".flac" or ".wav",
-                                FolderName = parts.Length > 1 ? string.Join('/', parts[..^1]) : string.Empty,
-                                CoverKey = coverKey ?? string.Empty,
-                                CoverUrl = coverUrl,
-                                LyricsKey = "Tekts/song_tekst.json",
-                                CloudPath = obj.Key
-                            });
-                        }
-                    }
-                    continuationToken =
-                        response != null && response.IsTruncated == true
-                            ? response.NextContinuationToken
-                            : null;
-                } while (!string.IsNullOrEmpty(continuationToken));
-                return result
-                    .DistinctBy(song => song.Id, StringComparer.Ordinal)
-                    .OrderBy(song => song.Title, StringComparer.OrdinalIgnoreCase)
-                    .ThenBy(song => song.Id, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+                    Id = key, Title = title, Artist = artist,
+                    QualityBadge = extension.TrimStart('.').ToUpperInvariant(),
+                    IsHiRes = extension.Equals(".flac", StringComparison.OrdinalIgnoreCase),
+                    FolderName = parts.Length > 1 ? string.Join('/', parts[..^1]) : string.Empty,
+                    LyricsKey = "Tekts/song_tekst.json",
+                    CloudPath = key
+                });
             }
-            catch (OperationCanceledException)
+
+            if (prefix.Length != 0 && !prefix.Equals("Pictures/", StringComparison.Ordinal))
             {
-                throw;
+                await foreach (string key in ListObjectKeysAsync("Pictures/", cancellationToken).ConfigureAwait(false))
+                    artworkKeys.Add(key);
             }
-            catch (Exception ex)
+
+            var artwork = new CloudArtworkIndex(artworkKeys);
+            foreach (var track in tracks)
             {
-                RaisePlaybackError(ex);
-                throw;
+                if (artwork.Find(track.CloudPath, track.Title) is { } coverKey)
+                {
+                    track.CoverKey = coverKey;
+                    track.CoverUrl = GetArtworkUrl(coverKey);
+                }
             }
+
+            return tracks.DistinctBy(track => track.Id, StringComparer.Ordinal)
+                .OrderBy(track => track.Title, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(track => track.Id, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        private async IAsyncEnumerable<string> ListObjectKeysAsync(string prefix,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            string? continuation = null;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            do
+            {
+                var response = await _s3Client!.ListObjectsV2Async(new ListObjectsV2Request
+                {
+                    BucketName = _bucket, Prefix = prefix, ContinuationToken = continuation
+                }, cancellationToken).ConfigureAwait(false);
+                foreach (var item in response.S3Objects ?? [])
+                {
+                    if (item.Size > 0 && !string.IsNullOrEmpty(item.Key) && !item.Key.Contains('\\') &&
+                        item.Key.Split('/').All(segment => segment is not ("" or "." or "..")))
+                        yield return item.Key;
+                }
+
+                continuation = response.IsTruncated == true ? response.NextContinuationToken : null;
+                if (response.IsTruncated == true && (string.IsNullOrEmpty(continuation) || !seen.Add(continuation)))
+                    throw new IOException("S3 returned an invalid catalog continuation token.");
+            } while (continuation != null);
+        }
+
+        public string? GetArtworkUrl(string key) =>
+            _s3Client != null && CloudArtworkIndex.IsImageKey(key) ? GetPresignedUrl(key, 10) : null;
+
+        public async Task<List<string>> GetCloudResourcesAsync(string folder, CancellationToken token)
+        {
+            ThrowIfDisposed();
+            if (_s3Client == null || !CloudFolders.IsResourceFolder(folder))
+                return [];
+
+            var resources = new List<string>();
+            await foreach (string key in ListObjectKeysAsync(folder + "/", token).ConfigureAwait(false))
+            {
+                if (CloudFolders.IsResource(folder, key))
+                    resources.Add(key);
+            }
+            return resources.Distinct(StringComparer.Ordinal).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 
         public async Task<List<string>> GetAvailableFoldersAsync(CancellationToken cancellationToken = default)
         {
-            var tracks = await GetSongsFromFolder("ALL", cancellationToken).ConfigureAwait(false);
+            var tracks = await GetSongsFromFolder(null, cancellationToken).ConfigureAwait(false);
             return GetCatalogFolders(tracks);
         }
 
@@ -612,8 +576,13 @@ namespace PersikMusic.Services
         public void SetOutputDevice(string? deviceId, bool exclusiveMode = false)
         {
             ThrowIfDisposed();
-            SelectedDevice = WindowsAudioDeviceManager.GetDeviceById(deviceId);
-            ExclusiveMode = exclusiveMode;
+            using var selected = WindowsAudioDeviceManager.GetDeviceById(deviceId);
+            lock (_stateLock)
+            {
+                SelectedDeviceId = string.IsNullOrWhiteSpace(deviceId) ? null : deviceId;
+                SelectedDeviceName = selected?.FriendlyName;
+                ExclusiveMode = exclusiveMode;
+            }
         }
 
         public Task PlayStream(string objectKey, CancellationToken cancellationToken = default)
@@ -654,6 +623,7 @@ namespace PersikMusic.Services
             MediaFoundationReader? reader = null;
             HttpStreamingMediaStream? activeHttpStream = null;
             WasapiPlayer? output = null;
+            MMDevice? endpoint = null;
             try
             {
                 await _playLock.WaitAsync(cts.Token).ConfigureAwait(false);
@@ -664,7 +634,9 @@ namespace PersikMusic.Services
                     if (generation != _generation)
                         return;
                 }
-                await StopPlaybackAsync(quick: true).ConfigureAwait(false);
+                await FinishTransitionAsync().ConfigureAwait(false);
+                bool overlap = CanOverlap && IsPlaying() && _transition != null;
+                if (!overlap) await StopPlaybackAsync(quick: true).ConfigureAwait(false);
                 cts.Token.ThrowIfCancellationRequested();
                 lock (_stateLock)
                 {
@@ -691,11 +663,14 @@ namespace PersikMusic.Services
                         }
                         var httpStream = await HttpStreamingMediaStream.CreateAsync(
                             streamUrlProvider ?? (_ => Task.FromResult(GetPresignedUrl(objectKey, 60))),
-                            cancellationToken: cts.Token).ConfigureAwait(false);
+                            httpClient: MediaHttp, cancellationToken: cts.Token).ConfigureAwait(false);
                         activeHttpStream = httpStream;
                         using var cancelStartupRead = cts.Token.Register(httpStream.CancelPendingReads);
                         detectedFormat = httpStream.FormatInfo;
-                        string originHint = "stream" + (detectedFormat.PreferredExtension ?? ".flac");
+                        string extension = detectedFormat.ContainerType == AudioContainerType.Unknown
+                            ? Path.GetExtension(objectKey)
+                            : detectedFormat.PreferredExtension;
+                        string originHint = "stream" + extension;
                         string mimeType = detectedFormat.MimeType;
                         // Создание 32-bit Float декодера без downsampling до 16-бит
                         reader = new StreamMediaFoundationReader(
@@ -731,44 +706,62 @@ namespace PersikMusic.Services
                 var engine = new PersikHiFiEngine(
                     reader.ToSampleProvider());
                 engine.Reset();
-                _hifiEngine = engine;
-                ApplyDspPreset(ActiveDspPreset);
+                string? deviceId;
+                bool exclusive;
+                lock (_stateLock)
+                {
+                    deviceId = SelectedDeviceId;
+                    exclusive = ExclusiveMode;
+                }
+                endpoint = WindowsAudioDeviceManager.GetDeviceById(deviceId);
+                string? outputName = endpoint?.FriendlyName;
                 var volumeProvider = new VolumeSampleProvider(engine)
                 {
                     Volume = _currentVolume
                 };
+                var transition = new TransitionProvider(volumeProvider);
                 var builder = new WasapiPlayerBuilder().WithLatency(100);
-                if (SelectedDevice is { } device)
+                if (endpoint is { } device)
                     builder.WithDevice(device);
 
-                bool exclusive = ExclusiveMode;
+                bool stereoFallback = false;
                 try
                 {
                     if (exclusive)
-                        builder.WithExclusiveMode();
-                    output = builder.Build();
-                    output.Init(volumeProvider.ToWaveProvider());
+                    {
+                        try
+                        {
+                            output = builder.WithExclusiveMode().Build();
+                            output.Init(transition.ToWaveProvider());
+                        }
+                        catch when (!cts.IsCancellationRequested)
+                        {
+                            output?.Dispose();
+                            output = null;
+                        }
+                    }
+                    if (output == null)
+                    {
+                        output = builder.WithSharedMode().Build();
+                        output.Init(transition.ToWaveProvider());
+                    }
                 }
-                catch when (exclusive && !cts.IsCancellationRequested)
+                catch (CoreAudioException ex) when (volumeProvider.WaveFormat.Channels is >= 3 and <= 8 &&
+                    !cts.IsCancellationRequested && ex.HResult is unchecked((int)0x80070057) or unchecked((int)0x88890008))
                 {
                     output?.Dispose();
-                    output = null;
                     output = builder.WithSharedMode().Build();
-                    output.Init(volumeProvider.ToWaveProvider());
+                    output.Init(new SurroundStereoProvider(transition).ToWaveProvider());
+                    stereoFallback = true;
                 }
                 var fmt = detectedFormat;
                 CurrentFormat = fmt;
                 int sampleRate = reader.WaveFormat.SampleRate;
-                string atmosPrefix = ActiveDspPreset switch
-                {
-                    "airpods" => "🎧 AIRPODS PRO 3D • ",
-                    "edifier" => "🔊 EDIFIER 2.1 • ",
-                    "atmos" => "🌌 DOLBY ATMOS • ",
-                    _ => (_hifiEngine?.EnableDolbyAtmos ?? false) ? "🌌 DOLBY ATMOS • " : ""
-                };
-                StreamQualityBadge = fmt.IsLossless
-                    ? $"{atmosPrefix}{fmt.FriendlyName} • {sampleRate / 1000.0:0.#} kHz • 32-bit Float"
-                    : $"{atmosPrefix}{fmt.FriendlyName} • Stream";
+                _streamFormat = fmt.IsLossless
+                    ? $"{fmt.FriendlyName} • {sampleRate / 1000.0:0.#} kHz • 32-bit Float"
+                    : $"{fmt.FriendlyName} • Stream";
+                if (stereoFallback)
+                    _streamFormat += $" • {volumeProvider.WaveFormat.Channels} кан. → стерео";
                 output.PlaybackStopped += OnPlaybackStopped;
                 lock (_stateLock)
                 {
@@ -779,10 +772,34 @@ namespace PersikMusic.Services
                         throw new OperationCanceledException(cts.Token);
                     }
                     volumeProvider.Volume = _currentVolume;
-                    output.Play();
+                    bool blend = overlap && IsPlaying() && _playingEndpoint?.ID == endpoint?.ID;
+                    double seconds = blend ? Math.Clamp((TotalTime - CurrentTime).TotalSeconds, .08, 1.5) : 0;
+                    if (blend) transition.StartSilent((int)(seconds * transition.WaveFormat.SampleRate));
+                    PlayingDeviceName = outputName;
+                    _hifiEngine = engine;
+                    ApplyPresetLocked(ActiveDspPreset);
+                    try { output.Play(); }
+                    catch
+                    {
+                        PlayingDeviceName = null;
+                        _hifiEngine = null;
+                        throw;
+                    }
+                    if (overlap && _output is { } previous && _transition is { } oldTransition)
+                    {
+                        previous.PlaybackStopped -= OnPlaybackStopped;
+                        _outgoingVolume = _volumeProvider;
+                        oldTransition.FadeOut((int)(seconds * oldTransition.WaveFormat.SampleRate));
+                        _retirementStop = new CancellationTokenSource();
+                        _retirement = RetireAsync(previous, _reader, _activeMediaStream, _playingEndpoint,
+                            seconds, _retirementStop.Token);
+                    }
+                    _activeExclusive = exclusive;
+                    _transition = transition;
+                    _playingEndpoint = endpoint;
+                    endpoint = null;
                     _reader = reader;
                     _activeMediaStream = activeHttpStream;
-                    _hifiEngine = engine;
                     _volumeProvider = volumeProvider;
                     _output = output;
                     _playbackStoppedTcs =
@@ -847,6 +864,7 @@ namespace PersikMusic.Services
                         _suppressTrackEnded = false;
                     }
                 }
+                if (lockAcquired) await StopPlaybackAsync(quick: true).ConfigureAwait(false);
                 throw;
             }
             finally
@@ -860,6 +878,7 @@ namespace PersikMusic.Services
                             _suppressTrackEnded = false;
                     }
                 }
+                endpoint?.Dispose();
                 try { cts.Dispose(); } catch { }
                 if (lockAcquired)
                 {
@@ -921,8 +940,13 @@ namespace PersikMusic.Services
             try
             {
                 string streamUrl = GetPresignedUrl(objectKey, 15);
-                using var http = SecureHttpClientFactory.Create(TimeSpan.FromSeconds(15));
-                return await http.GetStringAsync(streamUrl, cancellationToken).ConfigureAwait(false);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                using var response = await MediaHttp.GetAsync(streamUrl, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
+                    .ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                await using var text = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+                return await CloudFolders.ReadTextAsync(text, timeout.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -978,8 +1002,35 @@ namespace PersikMusic.Services
             }
         }
 
+        private async Task RetireAsync(WasapiPlayer output, MediaFoundationReader? reader,
+            HttpStreamingMediaStream? stream, MMDevice? endpoint, double seconds, CancellationToken token)
+        {
+            try { await Task.Delay(TimeSpan.FromSeconds(seconds + .10), token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
+            _outgoingVolume = null;
+            stream?.CancelPendingReads();
+            try { output.Stop(); } catch { }
+            try { output.Dispose(); } catch { }
+            try { reader?.Dispose(); } catch { }
+            try { stream?.Dispose(); } catch { }
+            try { endpoint?.Dispose(); } catch { }
+        }
+
+        // Serialized by _playLock. Never retain more than one fading track.
+        private async Task FinishTransitionAsync()
+        {
+            if (_retirementStop == null) return;
+            _retirementStop.Cancel();
+            await _retirement.ConfigureAwait(false);
+            _retirementStop.Dispose();
+            _retirementStop = null;
+            _retirement = Task.CompletedTask;
+            _outgoingVolume = null;
+        }
+
         private async Task StopPlaybackAsync(bool quick = false)
         {
+            await FinishTransitionAsync().ConfigureAwait(false);
             WasapiPlayer? output;
             TaskCompletionSource<bool>? stoppedTcs;
             lock (_stateLock)
@@ -1033,12 +1084,20 @@ namespace PersikMusic.Services
         private void CleanupPlaybackResources(
             WasapiPlayer? expectedOutput)
         {
+            MMDevice? endpointToDispose = null;
             WasapiPlayer? outputToDispose = null;
             MediaFoundationReader? readerToDispose = null;
             PersikHiFiEngine? engineToReset = null;
             IDisposable? activeStreamToDispose = null;
             lock (_stateLock)
             {
+                if (expectedOutput == null || ReferenceEquals(_output, expectedOutput))
+                {
+                    endpointToDispose = _playingEndpoint;
+                    _playingEndpoint = null;
+                    _transition = null;
+                    PlayingDeviceName = null;
+                }
                 if (expectedOutput != null)
                 {
                     if (ReferenceEquals(_output, expectedOutput))
@@ -1089,6 +1148,7 @@ namespace PersikMusic.Services
                 {
                 }
             }
+            endpointToDispose?.Dispose();
             if (readerToDispose != null)
             {
                 try
@@ -1159,6 +1219,7 @@ namespace PersikMusic.Services
             ThrowIfDisposed();
             try
             {
+                if (_outgoingVolume is { } outgoing) outgoing.Volume = 0;
                 _output?.Pause();
             }
             catch (Exception ex)
@@ -1184,6 +1245,7 @@ namespace PersikMusic.Services
         {
             ThrowIfDisposed();
             _currentVolume = Math.Clamp(volume, 0f, 1f);
+            if (IsTransitioning && IsPlaying() && _outgoingVolume is { } old) old.Volume = _currentVolume;
             var provider = _volumeProvider;
             if (provider != null)
                 provider.Volume = _currentVolume;
@@ -1201,6 +1263,7 @@ namespace PersikMusic.Services
                 reader.CurrentTime = TimeSpan.FromSeconds(
                     reader.TotalTime.TotalSeconds *
                     (percent / 100.0));
+                _hifiEngine?.ResetOnNextRead();
             }
             catch (Exception ex)
             {

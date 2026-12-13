@@ -161,6 +161,23 @@ public static class ApiEndpoints
             return result is null ? Results.NotFound() : Results.Ok(result);
         });
 
+        authorized.MapGet("/media/cover-url", async (string? key, ObjectStorageService storage, CancellationToken cancellationToken) =>
+        {
+            if (string.IsNullOrWhiteSpace(key))
+                return Results.BadRequest(new { error = "Artwork key is required." });
+
+            var result = await storage.CreateArtworkUrlAsync(key, cancellationToken);
+            return result is null ? Results.NotFound() : Results.Ok(result);
+        });
+
+        authorized.MapGet("/media/resources", async (string? folder, ObjectStorageService storage, CancellationToken cancellationToken) =>
+        {
+            if (!PersikMusic.Core.CloudFolders.IsResourceFolder(folder))
+                return Results.BadRequest(new { error = "Unknown resource folder." });
+
+            return Results.Ok(await storage.ListResourcesAsync(folder!, cancellationToken));
+        });
+
         authorized.MapGet("/media/lyrics", async (string? key, ObjectStorageService storage, CancellationToken cancellationToken) =>
         {
             if (string.IsNullOrWhiteSpace(key))

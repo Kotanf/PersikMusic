@@ -21,7 +21,7 @@ namespace PersikMusic.Core.Audio
     {
         public const int DefaultChunkSize = 512 * 1024; // 512 КБ на блок
         private const int MinChunkSize = 64 * 1024;
-        private const int MaxChunksInRam = 40;          // ~20 МБ в оперативной памяти
+        private const int MaxChunksInRam = 16;          // ~8 МБ в оперативной памяти
         private const int PrefetchAhead = 4;            // блоков вперёд (≈2 МБ) — хватает на Hi-Res FLAC 24/192
         private const int MaxAttempts = 3;
         private const int MaxUnseekableBytes = 32 * 1024 * 1024;
@@ -30,7 +30,7 @@ namespace PersikMusic.Core.Audio
         private readonly HttpClient _httpClient;
         private readonly bool _disposeHttpClient;
         private readonly int _chunkSize;
-        private readonly byte[]? _fullData; // если сервер не поддерживает Range — весь файл в памяти
+        private byte[]? _fullData; // если сервер не поддерживает Range — весь файл в памяти
         private readonly object _lock = new();
         private readonly CancellationTokenSource _cts = new();
 
@@ -38,6 +38,10 @@ namespace PersikMusic.Core.Audio
         private readonly LinkedList<long> _lruChunks = new();
         private readonly Dictionary<long, Task<byte[]>> _inflight = new();
 
+        internal (int Cached, int Pending) BufferUsage
+        {
+            get { lock (_lock) return (_chunkCache.Count, _inflight.Count); }
+        }
         private readonly long _length;
         private long _position;
         private volatile bool _disposed;
@@ -105,6 +109,14 @@ namespace PersikMusic.Core.Audio
             return CreateAsync(_ => Task.FromResult(urlProvider()), httpClient, chunkSize, cancellationToken);
         }
 
+        private static HttpRequestMessage CreateRangeRequest(string url)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+                uri.UserInfo.Length != 0 || uri.Fragment.Length != 0)
+                throw new UnauthorizedAccessException("Недопустимый адрес аудиопотока.");
+            return new HttpRequestMessage(HttpMethod.Get, uri);
+        }
+
         public static async Task<HttpStreamingMediaStream> CreateAsync(
             Func<CancellationToken, Task<string>> urlProvider,
             HttpClient? httpClient = null,
@@ -112,19 +124,19 @@ namespace PersikMusic.Core.Audio
             CancellationToken cancellationToken = default)
         {
             if (urlProvider == null) throw new ArgumentNullException(nameof(urlProvider));
-            chunkSize = Math.Max(chunkSize, MinChunkSize);
+            chunkSize = Math.Clamp(chunkSize, MinChunkSize, DefaultChunkSize);
 
             bool disposeClient = false;
             if (httpClient == null)
             {
-                httpClient = SecureHttpClientFactory.Create(TimeSpan.FromSeconds(30));
+                httpClient = SecureHttpClientFactory.CreateForStreaming();
                 disposeClient = true;
             }
 
             try
             {
                 string url = await urlProvider(cancellationToken).ConfigureAwait(false);
-                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                using var req = CreateRangeRequest(url);
                 // Ровно один блок: размер первого блока ДОЛЖЕН совпадать с chunkSize,
                 // иначе Read() принял бы короткий блок за конец файла.
                 req.Headers.Range = new RangeHeaderValue(0, chunkSize - 1);
@@ -202,10 +214,10 @@ namespace PersikMusic.Core.Audio
                     break;
 
                 int n;
-                if (_fullData != null)
+                if (_fullData is { } fullData)
                 {
                     n = (int)Math.Min(dest.Length, _length - pos);
-                    _fullData.AsSpan((int)pos, n).CopyTo(dest);
+                    fullData.AsSpan((int)pos, n).CopyTo(dest);
                 }
                 else
                 {
@@ -286,6 +298,8 @@ namespace PersikMusic.Core.Audio
                 var token = _cts.Token;
                 var task = Task.Run(() => DownloadChunkAsync(idx, token));
                 _inflight[idx] = task;
+                _ = task.ContinueWith(static failed => { _ = failed.Exception; }, CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 return task;
             }
         }
@@ -308,7 +322,7 @@ namespace PersikMusic.Core.Audio
                     {
                         // URL запрашивается заново на каждой попытке (presigned-ссылки могут протухнуть).
                         string url = await _urlProvider(ct).ConfigureAwait(false);
-                        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                        using var req = CreateRangeRequest(url);
                         req.Headers.Range = new RangeHeaderValue(start, end);
 
                         using var resp = await _httpClient.SendAsync(
@@ -416,8 +430,7 @@ namespace PersikMusic.Core.Audio
 
         internal void CancelPendingReads()
         {
-            if (!_disposed)
-                _cts.Cancel();
+            try { _cts.Cancel(); } catch (ObjectDisposedException) { }
         }
 
         private void PrefetchAhead_(long currentChunk)
@@ -427,26 +440,27 @@ namespace PersikMusic.Core.Audio
             long lastChunk = (_length - 1) / _chunkSize;
             long to = Math.Min(currentChunk + PrefetchAhead, lastChunk);
 
-            for (long i = currentChunk + 1; i <= to; i++)
+            lock (_lock)
             {
-                try
-                {
-                    var t = GetChunkTask(i);
-                    // Ошибки предзагрузки не критичны: Read() запросит блок сам и увидит реальную ошибку.
-                    _ = t.ContinueWith(static x => { _ = x.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
-                }
-                catch (ObjectDisposedException)
-                {
-                    return;
-                }
+                if (_disposed || _cts.IsCancellationRequested) return;
+                // Leave foreground reads independent of slow speculative downloads after a seek.
+                for (long i = currentChunk + 1; i <= to && _inflight.Count < PrefetchAhead; i++)
+                    if (!_chunkCache.ContainsKey(i) && !_inflight.ContainsKey(i))
+                        _ = GetChunkTask(i);
             }
         }
 
         // Вызывать только под _lock.
         private void TouchLru(long chunkIndex)
         {
-            _lruChunks.Remove(chunkIndex);
-            _lruChunks.AddLast(chunkIndex);
+            if (_lruChunks.Last?.Value == chunkIndex) return;
+            var node = _lruChunks.Find(chunkIndex);
+            if (node == null) _lruChunks.AddLast(chunkIndex);
+            else
+            {
+                _lruChunks.Remove(node);
+                _lruChunks.AddLast(node);
+            }
         }
 
         // Вызывать только под _lock.
@@ -488,6 +502,7 @@ namespace PersikMusic.Core.Audio
             {
                 lock (_lock)
                 {
+                    if (_disposed) return;
                     _disposed = true;
                 }
 
@@ -497,11 +512,13 @@ namespace PersikMusic.Core.Audio
 
                     lock (_lock)
                     {
+                        _fullData = null;
                         _chunkCache.Clear();
                         _lruChunks.Clear();
                         _inflight.Clear();
                     }
 
+                    _cts.Dispose();
                     if (_disposeHttpClient)
                         _httpClient.Dispose();
                 }

@@ -131,11 +131,7 @@ namespace PersikMusic
             _settings = AppSettingsService.Load();
             VolumeSlider.Value = _settings.DefaultVolume;
             _audioService.SetVolume(_settings.DefaultVolume);
-            if (!string.IsNullOrWhiteSpace(_settings.AudioDeviceId))
-            {
-                _audioService.SelectedDevice = WindowsAudioDeviceManager.GetDeviceById(_settings.AudioDeviceId);
-            }
-            _audioService.ExclusiveMode = _settings.ExclusiveAudioMode;
+            _audioService.SetOutputDevice(_settings.AudioDeviceId, _settings.ExclusiveAudioMode);
             ShuffleBtn.Opacity = _settings.Shuffle ? 1.0 : 0.55;
             RepeatBtn.Opacity = _settings.RepeatOne ? 1.0 : 0.55;
             if (!string.IsNullOrWhiteSpace(_settings.DspPreset))
@@ -144,7 +140,7 @@ namespace PersikMusic
             }
             else
             {
-                string? rec = PersikMusicService.DetectRecommendedPreset(_audioService.SelectedDevice?.FriendlyName);
+                string? rec = PersikMusicService.DetectRecommendedPreset(_audioService.SelectedDeviceName);
                 if (rec != null)
                 {
                     _audioService.ApplyDspPreset(rec);
@@ -179,7 +175,7 @@ namespace PersikMusic
 
                 HomeGreetingText.Text = GetTimeGreeting();
 
-                var songs = await _audioService.GetSongsFromFolder("ALL");
+                var songs = await _audioService.GetSongsFromFolder(null);
 
                 _catalogCache = songs;
                 _allSongs = songs;
@@ -1609,20 +1605,20 @@ namespace PersikMusic
 
         private void DolbyAtmosBtn_Click(object sender, RoutedEventArgs e)
         {
-            if (_audioService.ActiveDspPreset is "atmos" or "airpods" or "edifier")
+            if ((_audioService.ActiveDspPreset is "atmos" or "edifier" || HeadphoneProfile.IsHeadphoneMode(_audioService.ActiveDspPreset)))
             {
                 _audioService.ApplyDspPreset("bitperfect");
             }
             else
             {
-                string? rec = PersikMusicService.DetectRecommendedPreset(_audioService.SelectedDevice?.FriendlyName);
+                string? rec = PersikMusicService.DetectRecommendedPreset(_audioService.SelectedDeviceName);
                 _audioService.ApplyDspPreset(rec ?? "atmos");
             }
             _settings.DspPreset = _audioService.ActiveDspPreset;
             AppSettingsService.Save(_settings);
             UpdateDspBadgeUI();
 
-            bool isAtmosActive = _audioService.ActiveDspPreset is "atmos" or "airpods" or "edifier";
+            bool isAtmosActive = (_audioService.ActiveDspPreset is "atmos" or "edifier" || HeadphoneProfile.IsHeadphoneMode(_audioService.ActiveDspPreset));
             ShowInAppToast(
                 title: "Dolby Atmos 3D",
                 subtitle: isAtmosActive ? "Пространственное 3D-звучание активировано" : "Режим Bit-Perfect (DSP отключен)",
@@ -1637,13 +1633,18 @@ namespace PersikMusic
             menu.Items.Add(header);
             menu.Items.Add(new Separator());
 
-            string devName = _audioService.SelectedDevice?.FriendlyName?.ToLowerInvariant() ?? "";
+            string devName = _audioService.SelectedDeviceName?.ToLowerInvariant() ?? "";
             bool isAirPodsDevice = devName.Contains("airpod");
             bool isEdifierDevice = devName.Contains("edifier") || devName.Contains("xm6");
 
             var presets = new (string id, string title)[]
             {
-                ("airpods", "🎧  Apple AirPods Pro 2 (Binaural 3D + Harman Sub-Bass + De-Sibilance)" + (isAirPodsDevice ? "  ⭐ [Подключено]" : "")),
+
+                ("headphones", "Наушники · авто"),
+                ("airpods", isAirPodsDevice ? "AirPods (подключены)" : "AirPods"),
+                ("jbl", "JBL"),
+                ("microsoft", "Microsoft Surface и гарнитуры"),
+                ("xbox", "Xbox"),
                 ("edifier", "🔊  Edifier XM6PF 2.1 (Subwoofer 6.5\" Punch + 3\" Satellite Presence)" + (isEdifierDevice ? "  ⭐ [Подключено]" : "")),
                 ("atmos", "🌌  Dolby Atmos 3D Spatial (Кинематографичный 3D звук + Sub-Bass Anchor)"),
                 ("bass", "⚡  Bass Boost & Punch (Глубокий суб-бас +6.0 dB)"),
@@ -1677,7 +1678,7 @@ namespace PersikMusic
         {
             DspBadgeText.Text = _audioService.ActiveDspPreset switch
             {
-                "airpods" => "🎧 AirPods Pro",
+                _ when HeadphoneProfile.IsHeadphoneMode(_audioService.ActiveDspPreset) => _audioService.ActiveHeadphones?.Name ?? "Без эффектов",
                 "edifier" => "🔊 Edifier 2.1",
                 "atmos" => "🌌 Atmos",
                 "bass" => "⚡ Bass",
@@ -1686,7 +1687,7 @@ namespace PersikMusic
                 _ => "🎧 Bit-Perfect"
             };
 
-            bool isAtmos = _audioService.ActiveDspPreset is "atmos" or "airpods" or "edifier" || (_audioService.HiFiEngine?.EnableDolbyAtmos ?? false);
+            bool isAtmos = (_audioService.ActiveDspPreset is "atmos" or "edifier" || HeadphoneProfile.IsHeadphoneMode(_audioService.ActiveDspPreset)) || (_audioService.HiFiEngine?.EnableDolbyAtmos ?? false);
             if (DolbyAtmosBtn != null)
             {
                 DolbyAtmosBtn.Opacity = isAtmos ? 1.0 : 0.65;
@@ -2812,11 +2813,12 @@ namespace PersikMusic
                 var item = new MenuItem
                 {
                     Header = $"{dev.DisplayTitle} ({dev.FormatBadge})",
-                    IsChecked = _audioService.SelectedDevice?.ID == dev.Id || (_audioService.SelectedDevice == null && dev.IsDefault)
+                    IsChecked = _audioService.SelectedDeviceId == dev.Id || (_audioService.SelectedDeviceId == null && dev.IsDefault)
                 };
                 item.Click += async (_, _) =>
                 {
                     _audioService.SetOutputDevice(dev.Id, _audioService.ExclusiveMode);
+
                     _settings.AudioDeviceId = dev.Id;
 
                     string? recPreset = PersikMusicService.DetectRecommendedPreset(dev.Name);
@@ -2882,7 +2884,7 @@ namespace PersikMusic
             }
             if (HiFiBadgeBorder != null && HiFiBadgeText != null)
             {
-                bool isAtmos = _audioService.ActiveDspPreset is "atmos" or "airpods" or "edifier" || (_audioService.HiFiEngine?.EnableDolbyAtmos ?? false);
+                bool isAtmos = (_audioService.ActiveDspPreset is "atmos" or "edifier" || HeadphoneProfile.IsHeadphoneMode(_audioService.ActiveDspPreset)) || (_audioService.HiFiEngine?.EnableDolbyAtmos ?? false);
                 if (isAtmos)
                 {
                     HiFiBadgeBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(56, 229, 255));
@@ -2925,11 +2927,7 @@ namespace PersikMusic
         {
             _settings = AppSettingsService.Load();
             _audioService.SetVolume(_settings.DefaultVolume);
-            if (!string.IsNullOrWhiteSpace(_settings.AudioDeviceId))
-            {
-                _audioService.SelectedDevice = WindowsAudioDeviceManager.GetDeviceById(_settings.AudioDeviceId);
-            }
-            _audioService.ExclusiveMode = _settings.ExclusiveAudioMode;
+            _audioService.SetOutputDevice(_settings.AudioDeviceId, _settings.ExclusiveAudioMode);
             VolumeSlider.Value = _settings.DefaultVolume;
             ShuffleBtn.Opacity = _settings.Shuffle ? 1.0 : 0.55;
             RepeatBtn.Opacity = _settings.RepeatOne ? 1.0 : 0.55;
@@ -2939,7 +2937,7 @@ namespace PersikMusic
             }
             else
             {
-                string? rec = PersikMusicService.DetectRecommendedPreset(_audioService.SelectedDevice?.FriendlyName);
+                string? rec = PersikMusicService.DetectRecommendedPreset(_audioService.SelectedDeviceName);
                 if (rec != null)
                 {
                     _audioService.ApplyDspPreset(rec);

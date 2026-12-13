@@ -160,37 +160,48 @@ public sealed class BackendApiClient
     {
         lock (FileSync)
         {
-            var list = _currentUser != null
-                ? _store.Playlists.Where(p => p.OwnerId == _currentUser.Id).ToList()
-                : new List<Playlist>();
+            var list = _store.Playlists.Where(p => p.OwnerId == PlaylistOwnerId).ToList();
 
             return Task.FromResult(list);
         }
     }
 
     public Task CreatePlaylistAsync(string name, CancellationToken cancellationToken = default)
+        => CreatePlaylistWithTracksAsync(name, [], cancellationToken);
+
+    public Task<Playlist> CreatePlaylistWithTracksAsync(string name, IReadOnlyList<string> trackIds,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        name = name.Trim();
+        if (name.Length is < 1 or > 100)
+            throw new ArgumentException("Название плейлиста должно содержать от 1 до 100 символов.", nameof(name));
+
         lock (FileSync)
         {
             var playlist = new Playlist
             {
                 Id = Guid.NewGuid(),
-                Name = name.Trim(),
-                OwnerId = (_currentUser ?? throw new UnauthorizedAccessException()).Id,
-                SongIds = new List<string>()
+                Name = name,
+                OwnerId = PlaylistOwnerId,
+                SongIds = trackIds.Distinct(StringComparer.Ordinal).ToList()
             };
 
             _store.Playlists.Add(playlist);
-            SaveLocalStore();
+            if (!SaveLocalStore())
+            {
+                _store.Playlists.Remove(playlist);
+                throw new IOException("Не удалось сохранить плейлист на компьютере.");
+            }
+            return Task.FromResult(playlist);
         }
-        return Task.CompletedTask;
     }
 
     public Task RenamePlaylistAsync(Guid playlistId, string name, CancellationToken cancellationToken = default)
     {
         lock (FileSync)
         {
-            var playlist = _store.Playlists.FirstOrDefault(p => p.Id == playlistId && p.OwnerId == _currentUser?.Id);
+            var playlist = _store.Playlists.FirstOrDefault(p => p.Id == playlistId && p.OwnerId == PlaylistOwnerId);
             if (playlist != null)
             {
                 playlist.Name = name.Trim();
@@ -204,7 +215,7 @@ public sealed class BackendApiClient
     {
         lock (FileSync)
         {
-            _store.Playlists.RemoveAll(p => p.Id == playlistId && p.OwnerId == _currentUser?.Id);
+            _store.Playlists.RemoveAll(p => p.Id == playlistId && p.OwnerId == PlaylistOwnerId);
             SaveLocalStore();
         }
         return Task.CompletedTask;
@@ -214,7 +225,7 @@ public sealed class BackendApiClient
     {
         lock (FileSync)
         {
-            var playlist = _store.Playlists.FirstOrDefault(p => p.Id == playlistId && p.OwnerId == _currentUser?.Id);
+            var playlist = _store.Playlists.FirstOrDefault(p => p.Id == playlistId && p.OwnerId == PlaylistOwnerId);
             if (playlist != null && !playlist.SongIds.Contains(trackId))
             {
                 playlist.SongIds.Add(trackId);
@@ -228,7 +239,7 @@ public sealed class BackendApiClient
     {
         lock (FileSync)
         {
-            var playlist = _store.Playlists.FirstOrDefault(p => p.Id == playlistId && p.OwnerId == _currentUser?.Id);
+            var playlist = _store.Playlists.FirstOrDefault(p => p.Id == playlistId && p.OwnerId == PlaylistOwnerId);
             if (playlist != null)
             {
                 playlist.SongIds.Remove(trackId);
@@ -237,6 +248,8 @@ public sealed class BackendApiClient
         }
         return Task.CompletedTask;
     }
+
+    private Guid PlaylistOwnerId => _currentUser?.Id ?? Guid.Empty;
 
     private void LoadLocalStore()
     {
@@ -258,7 +271,7 @@ public sealed class BackendApiClient
         _store = new UserStoreData();
     }
 
-    private void SaveLocalStore()
+    private bool SaveLocalStore()
     {
         string temporary = _storePath + $".{Guid.NewGuid():N}.tmp";
         try
@@ -267,8 +280,12 @@ public sealed class BackendApiClient
             using (var stream = File.Create(temporary))
                 JsonSerializer.Serialize(stream, _store);
             File.Move(temporary, _storePath, overwrite: true);
+            return true;
         }
-        catch { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
         finally
         {
             try { File.Delete(temporary); } catch { }

@@ -8,6 +8,6 @@ public sealed record FavoritesRequest(IReadOnlyList<string> TrackIds);
 public sealed record PlaylistRequest(string Name);
 public sealed record PlaylistTrackRequest(string TrackId);
 public sealed record PlaylistResponse(Guid Id, string Name, IReadOnlyList<string> SongIds);
-public sealed record TrackResponse(string Id, string Title, string Artist, string CloudPath);
+public sealed record TrackResponse(string Id, string Title, string Artist, string CloudPath, string? CoverKey = null);
 public sealed record StreamUrlResponse(string Url, DateTimeOffset ExpiresAtUtc);
 public sealed record LyricsResponse(string? Text);

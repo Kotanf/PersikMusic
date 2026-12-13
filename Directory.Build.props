@@ -1,6 +1,7 @@
 <Project>
   <PropertyGroup>
-    <Version>10.0.1010</Version>
+    <Version>10.0.1010.1</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <NuGetAuditMode>all</NuGetAuditMode>
   </PropertyGroup>
 </Project>

@@ -25,6 +25,24 @@ namespace PersikMusic.Tests
         }
 
         [TestMethod]
+        public void SmallWaveRespectsMoodFavoritesAndDiscovery()
+        {
+            var service = new AiPlaylistService();
+            var tracks = CreateMockTracks();
+            tracks.Add(tracks[0]);
+            var favorites = new HashSet<string> { "1" };
+            var chill = service.GenerateMyWaveQueue(tracks, favorites, [], "chill");
+            Assert.AreEqual(8, chill.Count);
+            Assert.IsTrue(chill[0].Id is "3" or "4" or "8");
+            Assert.AreEqual("1", service.GenerateMyWaveQueue(tracks, favorites, [], "favorites").Single().Id);
+            var discover = service.GenerateMyWaveQueue(tracks, favorites, ["2"], "discover");
+            Assert.IsFalse(discover.Any(t => t.Id is "1" or "2"));
+            var ordered = service.OrderMix(tracks);
+            Assert.AreEqual(8, ordered.Select(t => t.Id).Distinct().Count());
+            Assert.AreEqual(tracks[0], ordered[0]);
+        }
+
+        [TestMethod]
         public void GenerateAiPlaylists_ProducesStandardSmartMixes()
         {
             var service = new AiPlaylistService();

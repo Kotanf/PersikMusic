@@ -8,6 +8,7 @@ namespace PersikMusic.Core
     {
         public float DefaultVolume { get; set; } = 0.7f;
         public bool SendDiagnostics { get; set; } = true;
+        public bool SmoothTransitions { get; set; } = true;
         public bool Shuffle { get; set; }
         public bool RepeatOne { get; set; }
         public bool LessAi { get; set; }
@@ -17,7 +18,7 @@ namespace PersikMusic.Core
         public string? AudioDeviceId { get; set; }
         public bool ExclusiveAudioMode { get; set; }
         public bool BitPerfectDirect { get; set; } = true;
-        public string DspPreset { get; set; } = "atmos";
+        public string DspPreset { get; set; } = "headphones";
         public bool EnableSmtc { get; set; } = true;
         public Dictionary<string, double> ResumePositions { get; set; } = new();
         public List<string> RecentTrackIds { get; set; } = new();

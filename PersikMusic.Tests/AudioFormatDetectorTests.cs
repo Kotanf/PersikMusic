@@ -12,6 +12,45 @@ namespace PersikMusic.Tests
     public class AudioFormatDetectorTests
     {
         [TestMethod]
+        public void SurroundFallbackNormalizesEverySupportedLayout()
+        {
+            for (int channels = 3; channels <= 8; channels++)
+            {
+                float[] samples = Enumerable.Repeat(1f, channels * 2).ToArray();
+                using var stream = new MemoryStream(System.Runtime.InteropServices.MemoryMarshal.AsBytes(samples.AsSpan()).ToArray());
+                using var wave = new NAudio.Wave.RawSourceWaveStream(stream, NAudio.Wave.WaveFormat.CreateIeeeFloatWaveFormat(48000, channels));
+                var mix = new SurroundStereoProvider(new NAudio.Wave.SampleProviders.WaveToSampleProvider(wave));
+                var output = new float[4];
+                Assert.AreEqual(4, mix.Read(output));
+                Assert.IsTrue(output.All(value => Math.Abs(value - 1f) < .00001f));
+            }
+        }
+
+        [TestMethod]
+        public void SurroundFallbackPreservesCenterAndStereoSeparation()
+        {
+            float[] samples = [0,0,1,0,0,0, 1,0,0,0,1,0, 1,1,1,1,1,1];
+            using var stream = new MemoryStream(System.Runtime.InteropServices.MemoryMarshal.AsBytes(samples.AsSpan()).ToArray());
+            using var wave = new NAudio.Wave.RawSourceWaveStream(stream, NAudio.Wave.WaveFormat.CreateIeeeFloatWaveFormat(48000, 6));
+            var mix = new SurroundStereoProvider(new NAudio.Wave.SampleProviders.WaveToSampleProvider(wave));
+            var output = new float[10];
+            Assert.AreEqual(6, mix.Read(output, 1, 8));
+            Assert.IsTrue(output[1] > 0 && output[1] == output[2]);
+            Assert.IsTrue(output[3] > 0 && output[4] == 0);
+            Assert.AreEqual(1f, output[5], 0.00001f);
+            Assert.AreEqual(1f, output[6], 0.00001f);
+            Assert.AreEqual(0, mix.Read(output));
+        }
+
+        [TestMethod]
+        public void AdtsUsesRawAacMimeType()
+        {
+            var adts = AudioFormatDetector.DetectFromBytes(new byte[] { 0xff, 0xf1, 0x50, 0x80, 1, 0x1f, 0xfc, 0 });
+            Assert.AreEqual("audio/aac", adts.MimeType);
+            Assert.AreEqual("audio/mp4", AudioFormatInfo.AacM4a.MimeType);
+        }
+
+        [TestMethod]
         public void DetectFromBytes_FlacHeader_ReturnsFlacContainer()
         {
             // FLAC starts with 'fLaC' magic bytes

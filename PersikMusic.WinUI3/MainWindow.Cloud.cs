@@ -19,6 +19,7 @@ public sealed partial class MainWindow
         cloud.SignOut();
         UpdateCloudAccount();
         _cloudTracks.Clear();
+        ResetResourceFolder();
         _queue.RemoveAll(track => track.CloudPath.Length > 0);
         if ((_pending ?? _current) is { } playing && playing.CloudPath.Length > 0)
         {

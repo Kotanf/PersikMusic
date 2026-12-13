@@ -28,6 +28,8 @@ public static class AppSecrets
     public static string S3Bucket => GetStorageValue("PERSIKMUSIC_S3_BUCKET", "Bucket", DefaultS3Bucket);
     public static string S3Endpoint => GetStorageValue("PERSIKMUSIC_S3_ENDPOINT", "Endpoint", DefaultS3Endpoint);
     public static string S3Region => GetStorageValue("PERSIKMUSIC_S3_REGION", "Region", DefaultS3Region);
+    public static bool UseAnonymousS3 => bool.TryParse(
+        GetStorageValue("PERSIKMUSIC_S3_ANONYMOUS", "Anonymous", "false"), out bool enabled) && enabled;
     public static string YandexAiApiKey => GetValue("PERSIKMUSIC_YANDEX_AI_API_KEY", DefaultYandexAiApiKey);
     public static string YandexAiFolderId => GetValue("PERSIKMUSIC_YANDEX_AI_FOLDER_ID", DefaultYandexAiFolderId);
     public static string YandexAiPromptId => GetValue("PERSIKMUSIC_YANDEX_AI_PROMPT_ID", DefaultYandexAiPromptId);
@@ -55,7 +57,7 @@ public static class AppSecrets
     internal static IReadOnlyDictionary<string, string> LoadStorageSettings(IEnumerable<string> paths)
     {
         var settings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var settingNames = new[] { "AccessKey", "SecretKey", "Bucket", "Endpoint", "Region" };
+        var settingNames = new[] { "AccessKey", "SecretKey", "Bucket", "Endpoint", "Region", "Anonymous" };
 
         foreach (string path in paths)
         {
@@ -76,13 +78,15 @@ public static class AppSecrets
             foreach (string settingName in settingNames)
             {
                 if (settings.ContainsKey(settingName) ||
-                    !TryGetPropertyIgnoreCase(storage, settingName, out JsonElement setting) ||
-                    setting.ValueKind != JsonValueKind.String)
+                    !TryGetPropertyIgnoreCase(storage, settingName, out JsonElement setting))
                 {
                     continue;
                 }
 
-                string? value = setting.GetString()?.Trim();
+                string? value = setting.ValueKind == JsonValueKind.String ? setting.GetString()?.Trim() :
+                    settingName == "Anonymous" && setting.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        ? setting.GetRawText()
+                        : null;
                 if (!string.IsNullOrWhiteSpace(value))
                     settings.Add(settingName, value);
             }
@@ -93,26 +97,9 @@ public static class AppSecrets
 
     private static IEnumerable<string> EnumerateAppSettingsFiles()
     {
-        var visitedDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var visitedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        string[] startPaths = { AppContext.BaseDirectory, Environment.CurrentDirectory };
-        string[] relativePaths = { "appsettings.json", Path.Combine("PersikMusic.Api", "appsettings.json") };
-
-        foreach (string startPath in startPaths)
-        {
-            DirectoryInfo? directory = new(startPath);
-            while (directory != null && visitedDirectories.Add(directory.FullName))
-            {
-                foreach (string relativePath in relativePaths)
-                {
-                    string path = Path.Combine(directory.FullName, relativePath);
-                    if (File.Exists(path) && visitedFiles.Add(path))
-                        yield return path;
-                }
-
-                directory = directory.Parent;
-            }
-        }
+        // A launch folder or its parents may be controlled by a different user.
+        string path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+        if (File.Exists(path)) yield return path;
     }
 
     private static bool TryGetPropertyIgnoreCase(JsonElement element, string name, out JsonElement value)

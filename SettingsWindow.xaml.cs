@@ -75,7 +75,7 @@ namespace PersikMusic
 
                 if (_musicService != null)
                 {
-                    _musicService.SelectedDevice = WindowsAudioDeviceManager.GetDeviceById(selDevice.Id);
+                    _musicService.SetOutputDevice(selDevice.Id, _musicService.ExclusiveMode);
                 }
             }
 

@@ -62,6 +62,61 @@ namespace PersikMusic.Tests
         }
 
         [TestMethod]
+        public async Task RepeatedSeeksBoundCacheAndReleaseMemory()
+        {
+            const int size = 65536;
+            byte[] data = new byte[128 * size];
+            for (int i = 0; i < 128; i++) data[i * size] = (byte)i;
+            using var client = new HttpClient(new MockHttpHandler(data));
+            var stream = await HttpStreamingMediaStream.CreateAsync(() => "https://audio.example/music", client, size);
+            for (int i = 0; i < 300; i++)
+            {
+                int index = i * 31 % 128;
+                stream.Position = index * size;
+                Assert.AreEqual(index, stream.ReadByte());
+                Assert.IsTrue(stream.BufferUsage.Cached <= 16);
+                Assert.IsTrue(stream.BufferUsage.Pending <= 5);
+            }
+            stream.Dispose();
+            Assert.AreEqual((0, 0), stream.BufferUsage);
+        }
+
+        private sealed class ConstantTone : NAudio.Wave.ISampleProvider
+        {
+            public NAudio.Wave.WaveFormat WaveFormat => NAudio.Wave.WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+            public int Read(Span<float> samples) { samples.Fill(1); return samples.Length; }
+        }
+
+        [TestMethod]
+        public void TransitionPreservesStereoBalanceAndCombinedGain()
+        {
+            var first = new TransitionProvider(new ConstantTone());
+            var second = new TransitionProvider(new ConstantTone());
+            first.FadeOut(72000);
+            second.StartSilent(72000);
+            float[] a = new float[480], b = new float[480];
+            for (int block = 0; block < 301; block++)
+            {
+                first.Read(a);
+                second.Read(b);
+                for (int i = 0; i < a.Length; i += 2)
+                    Assert.IsTrue(a[i] == a[i+1] && b[i] == b[i+1] && Math.Abs(a[i] + b[i] - 1) < .002f);
+            }
+            Assert.AreEqual(0f, a[0]);
+            Assert.AreEqual(1f, b[0]);
+        }
+
+        [TestMethod]
+        public async Task RejectsInsecureOrAmbiguousStreamAddresses()
+        {
+            using var client = new HttpClient(new MockHttpHandler(new byte[1024]));
+            foreach (string address in new[] { "http://audio.example/song", "https://user@audio.example/music",
+                "https://audio.example/music#part", "file:///C:/music.wav", "relative/path" })
+                await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() =>
+                    HttpStreamingMediaStream.CreateAsync(() => address, client));
+        }
+
+        [TestMethod]
         public async Task HttpStreamingMediaStream_RejectsInitialRangeStartingAtWrongOffset()
         {
             using var client = new HttpClient(new MockHttpHandler(new byte[128 * 1024], shiftInitialRange: true));

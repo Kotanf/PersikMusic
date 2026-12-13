@@ -8,9 +8,9 @@ namespace PersikMusic.WinUI3;
 
 public sealed partial class MainWindow
 {
-    private static readonly StringComparer IdComparer = StringComparer.OrdinalIgnoreCase;
+    private static readonly StringComparer IdComparer = StringComparer.Ordinal;
     private static readonly string[] LocalExtensions = [".mp3", ".flac", ".wav", ".m4a", ".aac", ".wma"];
-    private readonly Dictionary<string, string> _localPaths = new(IdComparer);
+    private readonly Dictionary<string, string> _localPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<SongItem> _localTracks = [];
     private readonly DispatcherTimer _searchDelay = new() { Interval = TimeSpan.FromMilliseconds(170) };
     private List<SongItem> _cloudTracks = [];
@@ -33,27 +33,33 @@ public sealed partial class MainWindow
             "favorites" => "Избранное",
             "playlists" => "Плейлисты",
             "wave" => "Моя волна",
+            "queue" => "Очередь",
             "player" => "Сейчас играет",
             "settings" => "Параметры",
             "home" => "Главная",
             "recap" => "Итоги года",
             _ => "Медиатека"
         };
-        bool showTracks = _page is "library" or "favorites" or "playlists" or "wave";
+        bool showTracks = _page is "library" or "favorites" or "playlists" or "wave" or "queue";
+        if (_page != "library")
+            ResetResourceFolder();
         LibraryCommands.Visibility = ShowWhen(_page == "library");
         PlaylistCommands.Visibility = ShowWhen(_page == "playlists");
-        WaveButton.Visibility = ShowWhen(_page == "wave");
+        WaveCommands.Visibility = ShowWhen(_page == "wave");
         NowPlaying.Visibility = ShowWhen(_page == "player");
         Settings.Visibility = ShowWhen(_page == "settings");
         Home.Visibility = ShowWhen(_page == "home");
         Recap.Visibility = ShowWhen(_page == "recap");
         SearchRow.Visibility = ShowWhen(showTracks);
         FolderPicker.Visibility = ShowWhen(_page == "library");
+        ArtistPicker.Visibility = ShowWhen(_page == "library");
         TrackPanel.Visibility = ShowWhen(showTracks);
         Search.Text = string.Empty;
         if (_page == "wave" && _wave.Count == 0)
             GenerateWave();
         UpdateTrackList();
+        UpdateMeterState();
+        if (_page == "settings") _ = RefreshOutputsAsync();
         if (_page == "recap")
             RefreshYears();
         AnimateEntry(_page switch
@@ -78,6 +84,21 @@ public sealed partial class MainWindow
 
     private void UpdateTrackList()
     {
+        string? resourceFolder = SelectedResourceFolder;
+        CloudResourcePanel.Visibility = ShowWhen(resourceFolder != null);
+        Tracks.Visibility = ShowWhen(resourceFolder == null);
+        TrackListSummary.Visibility = ShowWhen(resourceFolder == null && _page == "library");
+        if (resourceFolder != null)
+        {
+            Search.Visibility = ArtistPicker.Visibility = EmptyMessage.Visibility = Visibility.Collapsed;
+            _visibleTracks = [];
+            _ = LoadResourceFolderAsync(resourceFolder);
+            return;
+        }
+
+        ResetResourceFolder();
+        Search.Visibility = Visibility.Visible;
+        ArtistPicker.Visibility = ShowWhen(_page == "library");
         var selectedPlaylist = PlaylistPicker.SelectedItem as Playlist;
         var catalog = Catalog.ToList();
         var byId = catalog.ToLookup(track => track.Id, IdComparer);
@@ -95,33 +116,40 @@ public sealed partial class MainWindow
             "favorites" => catalog.Where(track => track.IsFavorite),
             "playlists" => (selectedPlaylist?.SongIds ?? []).SelectMany(id => byId[id]),
             "wave" => _wave,
+            "queue" => _queue,
             "player" or "settings" or "home" or "recap" => [],
-            _ => FilterByFolder(catalog).OrderBy(track => track.Title, StringComparer.CurrentCultureIgnoreCase)
+            _ => FilterByArtist(FilterByFolder(catalog)).OrderBy(track => track.Title, StringComparer.CurrentCultureIgnoreCase)
         };
 
         string query = Search.Text.Trim();
         _visibleTracks = query.Length == 0 ? [.. source] : _recommendations.SmartSearch(query, source);
         Tracks.ItemsSource = _visibleTracks;
+        TrackListSummary.Text = $"Треков: {_visibleTracks.Count}";
         EmptyMessage.Visibility = ShowWhen(_visibleTracks.Count == 0);
         EmptyMessage.Text = query.Length > 0 ? "Ничего не найдено." : _page switch
         {
             "favorites" => "Добавьте треки в избранное через меню рядом с треком.",
-            "playlists" when _user == null => "Войдите в локальный профиль в параметрах, чтобы создавать плейлисты.",
             "playlists" when selectedPlaylist == null => "Создайте или выберите плейлист.",
             "playlists" => "Добавьте музыку через меню рядом с треком.",
+            "wave" when Mood == "favorites" => "Добавьте треки в избранное.",
+            "wave" when Mood == "discover" => "Нет новых рекомендаций. Выберите другое настроение.",
             "wave" => "Добавьте музыку в медиатеку, чтобы собрать подборку.",
+            "queue" => "В меню трека можно выбрать «Играть следующим».",
+            "library" when FolderPicker.SelectedItem is ComboBoxItem { Tag: string prefix } && prefix.EndsWith('/') =>
+                $"В папке {prefix[..^1]} пока нет доступных треков.",
             _ => "Добавьте файлы с компьютера или обновите облачный каталог."
         };
         RenameButton.IsEnabled = DeleteButton.IsEnabled = selectedPlaylist != null;
+        PlayPlaylistButton.IsEnabled = selectedPlaylist?.SongIds.Count > 0;
         if (_page == "home")
             UpdateHome();
         UpdatePlayer();
     }
 
-    private void AddLocalFile(string path)
+    private void AddLocalFile(string path, bool enumerated = false)
     {
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) ||
-            !LocalExtensions.Contains(Path.GetExtension(path), IdComparer) || !File.Exists(path))
+            !LocalExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase) || (!enumerated && !File.Exists(path)))
             return;
 
         string id = new Uri(path).AbsoluteUri;
@@ -153,20 +181,80 @@ public sealed partial class MainWindow
             if (_closed || files.Count == 0)
                 return;
 
-            foreach (var file in files)
-                AddLocalFile(file.Path);
-
-            UpdateFolders();
-            _settings.LocalTrackPaths = _settings.LocalTrackPaths.Concat(_localPaths.Values).Distinct(IdComparer).ToList();
-            AppSettingsService.Save(_settings);
-            GenerateWave();
-            UpdateTrackList();
+            ImportLocalPaths(files.Select(file => file.Path));
         }
         catch (Exception ex)
         {
             if (!_closed)
                 ShowError("Не удалось добавить файлы в медиатеку.", ex);
         }
+    }
+
+    private async void ImportFolder(object sender, RoutedEventArgs args)
+    {
+        ImportFolderButton.IsEnabled = false;
+        try
+        {
+            var picker = new Microsoft.Windows.Storage.Pickers.FolderPicker(AppWindow.Id)
+                { SuggestedStartLocation = PickerLocationId.MusicLibrary };
+            var folder = await picker.PickSingleFolderAsync();
+            if (_closed || folder == null) return;
+
+            string root = folder.Path;
+            var token = _lifetime.Token;
+            var paths = await Task.Run(() =>
+            {
+                var options = new EnumerationOptions
+                {
+                    RecurseSubdirectories = true, IgnoreInaccessible = true,
+                    AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System
+                };
+                List<string> found = [];
+                foreach (string path in Directory.EnumerateFiles(root, "*", options))
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (LocalExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+                        found.Add(path);
+                }
+                return found;
+            }, token);
+            if (!_closed) ImportLocalPaths(paths, enumerated: true);
+        }
+        catch (OperationCanceledException) when (_closed) { }
+        catch (Exception ex)
+        {
+            if (!_closed) ShowError("Не удалось добавить папку.", ex);
+        }
+        finally
+        {
+            if (!_closed) ImportFolderButton.IsEnabled = true;
+        }
+    }
+
+    private void ImportLocalPaths(IEnumerable<string> paths, bool enumerated = false)
+    {
+        int before = _localTracks.Count;
+        foreach (string path in paths)
+            AddLocalFile(path, enumerated);
+
+        int added = _localTracks.Count - before;
+        if (added == 0)
+        {
+            ShowNotice("Новых аудиофайлов не найдено.");
+            return;
+        }
+        UpdateFolders();
+        if (_page == "library")
+        {
+            FolderPicker.SelectedItem = FolderPicker.Items.OfType<ComboBoxItem>().First(item => item.Tag is "");
+            ArtistPicker.SelectedIndex = 0;
+            Search.Text = string.Empty;
+        }
+        _settings.LocalTrackPaths = _settings.LocalTrackPaths.Concat(_localPaths.Values).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        AppSettingsService.Save(_settings);
+        GenerateWave();
+        UpdateTrackList();
+        ShowNotice($"Добавлено треков: {added}.", InfoBarSeverity.Success);
     }
 
     private async void RefreshCloud(object sender, RoutedEventArgs args)
@@ -193,11 +281,12 @@ public sealed partial class MainWindow
 
             var loaded = _teamCloud is { } cloud
                 ? await cloud.GetCatalogAsync(_lifetime.Token)
-                : await audio.GetSongsFromFolder("ALL", _lifetime.Token);
+                : await audio.GetSongsFromFolder(null, _lifetime.Token);
             if (_closed)
                 return;
 
             _cloudTracks = loaded;
+            ResetResourceFolder();
             UpdateFolders();
             GenerateWave();
             UpdateTrackList();
@@ -226,7 +315,7 @@ public sealed partial class MainWindow
     private async void TrackClicked(object sender, ItemClickEventArgs args)
     {
         if (args.ClickedItem is SongItem track)
-            await PlayAsync(track, _visibleTracks, restorePosition: true);
+            await PlayAsync(track, _page == "queue" ? _queue : _visibleTracks, restorePosition: true);
     }
 
     private void ShowTrackActions(object sender, RoutedEventArgs args)
@@ -238,6 +327,11 @@ public sealed partial class MainWindow
         var favorite = new ToggleMenuFlyoutItem { Text = "Избранное", Tag = track, IsChecked = track.IsFavorite };
         favorite.Click += FavoriteClicked;
         actions.Items.Add(favorite);
+        AddAction("Играть следующим", PlayNext);
+        AddAction("В конец очереди", PlayLast);
+        AddAction("Волна по треку", SeedWave);
+        if (_page == "queue" && !ReferenceEquals(track, _current) && !ReferenceEquals(track, _pending))
+            AddAction("Убрать из очереди", RemoveFromQueue);
         AddAction("Добавить в плейлист", AddToPlaylist);
         if (_page == "playlists")
             AddAction("Убрать из выбранного плейлиста", RemoveFromPlaylist);
@@ -269,7 +363,7 @@ public sealed partial class MainWindow
         _localTracks.Remove(track);
         UpdateFolders();
         _queue.RemoveAll(item => IdComparer.Equals(item.Id, track.Id));
-        _settings.LocalTrackPaths.RemoveAll(item => IdComparer.Equals(item, path));
+        _settings.LocalTrackPaths.RemoveAll(item => StringComparer.OrdinalIgnoreCase.Equals(item, path));
         _settings.RecentTrackIds.RemoveAll(item => IdComparer.Equals(item, track.Id));
         _settings.ResumePositions.Remove(track.Id);
         AppSettingsService.Save(_settings);
@@ -296,11 +390,12 @@ public sealed partial class MainWindow
             AppSettingsService.Save(_settings);
         }
 
+        GenerateWave();
         UpdateTrackList();
     }
 
     private void GenerateWave() =>
-        _wave = _recommendations.GenerateMyWaveQueue(Catalog.ToList(), FavoriteIds.ToHashSet(IdComparer), _settings.RecentTrackIds);
+        _wave = _recommendations.GenerateMyWaveQueue(Catalog.ToList(), FavoriteIds.ToHashSet(IdComparer), _settings.RecentTrackIds, Mood);
 
     private void RefreshWave(object sender, RoutedEventArgs args)
     {
@@ -327,17 +422,33 @@ public sealed partial class MainWindow
 
     private async void CreatePlaylist(object sender, RoutedEventArgs args)
     {
-        if (_user == null)
-        {
-            ShowNotice("Войдите в локальный профиль в параметрах.", InfoBarSeverity.Warning);
-            return;
-        }
-
         if (await AskPlaylistNameAsync("Новый плейлист") is { } name && !_closed)
         {
-            await _profiles.CreatePlaylistAsync(name);
-            await LoadPlaylistsAsync(selectLast: true);
+            try
+            {
+                var playlist = await _profiles.CreatePlaylistWithTracksAsync(name, []);
+                await LoadPlaylistsAsync(playlist.Id);
+            }
+            catch (Exception ex) when (ex is IOException or ArgumentException)
+            {
+                ShowError("Не удалось создать плейлист.", ex);
+            }
         }
+    }
+
+    private async void PlayPlaylist(object sender, RoutedEventArgs args)
+    {
+        if (PlaylistPicker.SelectedItem is not Playlist playlist)
+            return;
+
+        var catalog = Catalog.ToLookup(track => track.Id, IdComparer);
+        var tracks = playlist.SongIds.SelectMany(id => catalog[id]).ToList();
+        if (tracks.Count == 0)
+        {
+            ShowNotice("Треки плейлиста пока недоступны в медиатеке.", InfoBarSeverity.Warning);
+            return;
+        }
+        await PlayAsync(tracks[0], tracks);
     }
 
     private async void RenamePlaylist(object sender, RoutedEventArgs args)
