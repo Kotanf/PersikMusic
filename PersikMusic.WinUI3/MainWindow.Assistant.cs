@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.AI;
 using Microsoft.Windows.AI.Text;
 using PersikMusic.Models;
+using PersikMusic.Services;
 using Windows.System;
 
 namespace PersikMusic.WinUI3;
@@ -124,7 +125,7 @@ public sealed partial class MainWindow
             return;
 
         var candidates = _recommendations.BuildPromptQueue(description, RecommendationCatalog, FavoriteIds.ToHashSet(IdComparer),
-            _settings.RecentTrackIds, limit: 40);
+            _settings.RecentTrackIds, limit: 40, plays: ProfilePlays());
         if (candidates.Count == 0)
         {
             _assistantSelection = [];
@@ -143,12 +144,14 @@ public sealed partial class MainWindow
             var selected = await SelectWithWindowsModelAsync(description, candidates, timeout.Token);
             request.Token.ThrowIfCancellationRequested();
 
+            int count = AiPlaylistService.RequestedCount(description);
             _assistantDescription = description;
-            _assistantSelection = selected.Concat(candidates).DistinctBy(t => t.Id, IdComparer).Take(12).ToList();
+            _assistantSelection = selected.Concat(candidates).DistinctBy(t => t.Id, IdComparer).Take(count).ToList();
             var available = UpdateAssistantResults();
             if (_page == "home") AssistantResultPanel.StartBringIntoView();
             AssistantStatus.Text = available.Count == 0 ? "Треки подборки сейчас недоступны."
                 : selected.Count > 0 ? "Подборка собрана моделью Windows." : "Подборка собрана по медиатеке.";
+            if (available.Count > 0) AssistantStatus.Text += $" Треков: {available.Count}.";
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {

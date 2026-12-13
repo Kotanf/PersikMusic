@@ -13,6 +13,11 @@ public sealed partial class MainWindow
 
     private async Task RefreshProfileAsync()
     {
+        _assistantRequest?.Cancel();
+        _assistantSelection.Clear();
+        _assistantDescription = string.Empty;
+        AssistantStatus.Text = "";
+        UpdateAssistantResults();
         AccountText.Text = _user == null ? "Гостевой режим на этом компьютере" : _user.Username;
         LoginButton.Visibility = RegisterButton.Visibility = ShowWhen(_user == null);
         SignOutButton.Visibility = ShowWhen(_user != null);

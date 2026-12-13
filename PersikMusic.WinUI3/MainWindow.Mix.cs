@@ -12,7 +12,7 @@ public sealed partial class MainWindow
 
     private void UpdateMeterState()
     {
-        if (_page == "player" && Navigation.Visibility == Visibility.Visible && _uiSettings.AnimationsEnabled)
+        if (_sheetOpen && _uiSettings.AnimationsEnabled)
             _meter.Start();
         else _meter.Stop();
     }
@@ -107,6 +107,11 @@ public sealed partial class MainWindow
     private void SeedWave(object sender, RoutedEventArgs args)
     {
         if (sender is not MenuFlyoutItem { Tag: SongItem track }) return;
+        OpenSeedWave(track);
+    }
+
+    private void OpenSeedWave(SongItem track)
+    {
         Navigation.SelectedItem = WaveItem;
         WaveMood.SelectedIndex = 0;
         Search.Text = "";

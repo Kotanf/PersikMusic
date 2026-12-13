@@ -22,6 +22,12 @@ namespace PersikMusic.Services
             "relax", "memory", "peace", "soul", "sunset", "sky", "tears", "autumn", "тишина", "ночь", "тихо", "сон", "спокой", "дождь", "вечер", "нежн", "пианино"
         };
 
+        private static readonly string[] FocusKeywords =
+        [
+            "ambient", "piano", "instrumental", "lofi", "lo-fi", "study", "focus", "classical",
+            "пианино", "инструментал", "фортепиано", "эмбиент", "классик"
+        ];
+
         private static readonly string[] CyberKeywords =
         {
             "cyber", "synth", "wave", "future", "space", "star", "techno", "neon", "glitch",
@@ -44,7 +50,8 @@ namespace PersikMusic.Services
             List<SongItem> allTracks,
             HashSet<string> favoriteIds,
             List<string> recentIds,
-            string mood = "all")
+            string mood = "all",
+            IReadOnlyDictionary<string, int>? plays = null)
         {
             if (allTracks == null || allTracks.Count == 0)
                 return new List<SongItem>();
@@ -58,9 +65,11 @@ namespace PersikMusic.Services
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             var recentSet = recentIds.Take(10).ToHashSet();
+            if (mood == "history")
+                allTracks = allTracks.Where(t => plays?.GetValueOrDefault(t.Id) > 0).ToList();
 
             if (mood == "discover")
-                allTracks = allTracks.Where(t => !favoriteIds.Contains(t.Id) && !recentSet.Contains(t.Id)).ToList();
+                allTracks = allTracks.Where(t => !favoriteIds.Contains(t.Id) && !recentSet.Contains(t.Id) && !(plays?.GetValueOrDefault(t.Id) > 0)).ToList();
 
             var scored = allTracks.Select(song =>
             {
@@ -76,6 +85,10 @@ namespace PersikMusic.Services
                 if (recentSet.Contains(song.Id))
                     score -= 40.0;
 
+                // A few real listens matter. Replaying a single song must not dominate the whole list.
+                int count = plays?.GetValueOrDefault(song.Id) ?? 0;
+                if (count > 0) score += Math.Min(38, 12 * Math.Log2(1.0 + count));
+
                 // Mood weighting
                 string combined = $"{song.Title} {song.Artist}".ToLowerInvariant();
                 if (mood.Equals("energy", StringComparison.OrdinalIgnoreCase))
@@ -88,6 +101,8 @@ namespace PersikMusic.Services
                     if (ChillKeywords.Any(k => MatchesKeyword(combined, k)))
                         score += 180.0;
                 }
+                else if (mood == "focus" && FocusKeywords.Any(k => MatchesKeyword(combined, k)))
+                    score += 180;
                 else if (mood.Equals("favorites", StringComparison.OrdinalIgnoreCase))
                 {
                     if (favoriteIds.Contains(song.Id))
@@ -129,58 +144,50 @@ namespace PersikMusic.Services
             return result;
         }
 
-        public List<SongItem> BuildPromptQueue(string description, IEnumerable<SongItem> catalog,
-            HashSet<string> favoriteIds, List<string> recentIds, int limit = 20)
+        public static int RequestedCount(string description)
         {
-            string query = description.ToLowerInvariant();
-            bool favoritesOnly = query.Contains("избран") || query.Contains("favorites");
+            var match = System.Text.RegularExpressions.Regex.Match(description,
+                @"(?<![\p{L}\d])([0-9]{1,3})\s*(?:трек\p{L}*|пес(?:ен|ни|ню|ня)|композиц\p{L}*|songs?|tracks?)\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(100));
+            return match.Success ? Math.Clamp(int.Parse(match.Groups[1].Value), 1, 12) : 12;
+        }
+
+        public List<SongItem> BuildPromptQueue(string description, IEnumerable<SongItem> catalog,
+            HashSet<string> favoriteIds, List<string> recentIds, int limit = 20,
+            IReadOnlyDictionary<string, int>? plays = null)
+        {
+            string query = description.ToLowerInvariant().Replace('ё', 'е');
+            bool Has(params string[] terms) => terms.Any(term => query.Contains(term, StringComparison.Ordinal));
             IEnumerable<SongItem> available = catalog;
-            if (favoritesOnly)
-                available = available.Where(track => favoriteIds.Contains(track.Id));
-            if (query.Contains("из облака") || query.Contains("from the cloud"))
-                available = available.Where(track => !string.IsNullOrEmpty(track.CloudPath));
-            if (query.Contains("на компьютере") || query.Contains("local files"))
-                available = available.Where(track => string.IsNullOrEmpty(track.CloudPath));
+            if (Has("без избран", "кроме избран", "не из избран", "without favorites"))
+                available = available.Where(t => !favoriteIds.Contains(t.Id));
+            else if (Has("избран", "favorites"))
+                available = available.Where(t => favoriteIds.Contains(t.Id));
+
+            if (Has("без облака", "с компьютера", "на компьютере", "локальн", "local files"))
+                available = available.Where(t => string.IsNullOrEmpty(t.CloudPath));
+            else if (Has("из облака", "в облаке", "облачн", "from the cloud"))
+                available = available.Where(t => !string.IsNullOrEmpty(t.CloudPath));
+
+            if (Has("без недавних", "без последних", "без повторов", "no repeats"))
+            {
+                var excluded = recentIds.Take(20).ToHashSet(StringComparer.Ordinal);
+                available = available.Where(t => !excluded.Contains(t.Id));
+            }
+            if (Has("не слушал", "открытия", "unheard"))
+                available = available.Where(t => !(plays?.GetValueOrDefault(t.Id) > 0));
 
             var tracks = available.ToList();
-            string mood = query.Contains("спокой") || query.Contains("вечер") || query.Contains("chill")
-                ? "chill"
-                : query.Contains("тренир") || query.Contains("энерг") || query.Contains("workout")
-                    ? "energy" : "all";
-            // Do not rank arbitrary matches for filler words such as "на" or "из".
+            string mood = Has("фокус", "учеб", "работы", "концентрац", "focus", "study") ? "focus"
+                : Has("спокой", "вечер", "chill") ? "chill"
+                : Has("тренир", "энерг", "драйв", "workout") ? "energy" : "all";
             string text = string.Join(" ", query.Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 .Where(word => word.Length > 2 && word is not ("музыка" or "музыку" or "песни" or "для" or "подборка" or "плейлист" or "треки" or "облака")));
             var matches = mood == "all" ? SmartSearch(text, tracks) : [];
-            return matches.Concat(GenerateMyWaveQueue(tracks, favoriteIds, recentIds, mood))
+            return matches.Concat(GenerateMyWaveQueue(tracks, favoriteIds, recentIds, mood, plays))
                 .DistinctBy(track => track.Id, StringComparer.Ordinal).Take(limit).ToList();
         }
 
-        private static List<SongItem> FilterByKeywordsOrFallback(
-            List<SongItem> tracks,
-            string[] keywords,
-            int targetCount)
-        {
-            var matched = tracks.Where(song =>
-            {
-                string combined = $"{song.Title} {song.Artist}".ToLowerInvariant();
-                return keywords.Any(k => MatchesKeyword(combined, k));
-            }).ToList();
-
-            if (matched.Count >= 6)
-            {
-                return matched.Take(targetCount).ToList();
-            }
-
-            // If not enough keyword matches, intelligently mix matches + other tracks to provide a full playlist
-            var pool = new HashSet<string>(matched.Select(s => s.Id));
-            var remaining = tracks.Where(s => !pool.Contains(s.Id)).OrderBy(_ => Random.Shared.Next()).ToList();
-            matched.AddRange(remaining.Take(targetCount - matched.Count));
-            return matched;
-        }
-
-        /// <summary>
-        /// ИИ-подбор похожих треков для непрерывного автопродолжения (Smart Autoplay).
-        /// </summary>
         public List<SongItem> ContinueQueue(SongItem current, IEnumerable<SongItem> catalog,
             IEnumerable<SongItem> queue, IReadOnlySet<string> hidden)
         {

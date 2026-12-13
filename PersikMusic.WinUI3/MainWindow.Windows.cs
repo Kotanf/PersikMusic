@@ -20,6 +20,7 @@ public sealed partial class MainWindow
 
         _sleepAtEnd = minutes == -1;
         _sleepDeadline = minutes > 0 ? DateTimeOffset.UtcNow.AddMinutes(minutes) : null;
+        if (_sheetOpen) RefreshSheet(_pending ?? _current);
     }
 
     private void CheckSleepTimer()
@@ -37,9 +38,14 @@ public sealed partial class MainWindow
     {
         if (_closed || !_ready || Root.XamlRoot == null ||
             Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Count != 0) return;
+        if (sender.Key == VirtualKey.Escape && !_sheetOpen) return;
         args.Handled = true;
         switch (sender.Key)
         {
+            case VirtualKey.Escape:
+            case VirtualKey.J:
+                if (CompactPlayer.Visibility != Visibility.Visible) SetSheet(!_sheetOpen);
+                break;
             case VirtualKey.P:
                 if (PlayButton.IsEnabled) PlayClicked(sender, new RoutedEventArgs());
                 break;
@@ -49,6 +55,7 @@ public sealed partial class MainWindow
             case VirtualKey.F:
                 if (CompactPlayer.Visibility == Visibility.Visible)
                     ToggleMiniPlayer(sender, new RoutedEventArgs());
+                SetSheet(false, false);
                 Navigation.SelectedItem = LibraryItem;
                 if (SelectedResourceFolder != null) FolderPicker.SelectedIndex = 0;
                 Search.Focus(FocusState.Keyboard);

@@ -34,7 +34,6 @@ public sealed partial class MainWindow
             "playlists" => "Плейлисты",
             "wave" => "Моя волна",
             "queue" => "Очередь",
-            "player" => "Сейчас играет",
             "settings" => "Параметры",
             "home" => "Главная",
             "recap" => "Итоги года",
@@ -47,7 +46,7 @@ public sealed partial class MainWindow
         QueueCommands.Visibility = ShowWhen(_page == "queue");
         PlaylistCommands.Visibility = ShowWhen(_page == "playlists");
         WaveCommands.Visibility = ShowWhen(_page == "wave");
-        NowPlaying.Visibility = ShowWhen(_page == "player");
+        if (_sheetOpen) SetSheet(false, false);
         Settings.Visibility = ShowWhen(_page == "settings");
         Home.Visibility = ShowWhen(_page == "home");
         Recap.Visibility = ShowWhen(_page == "recap");
@@ -65,7 +64,7 @@ public sealed partial class MainWindow
             RefreshYears();
         AnimateEntry(_page switch
         {
-            "home" => Home, "recap" => Recap, "settings" => Settings, "player" => NowPlaying, _ => TrackPanel
+            "home" => Home, "recap" => Recap, "settings" => Settings, _ => TrackPanel
         });
     }
 
@@ -88,7 +87,7 @@ public sealed partial class MainWindow
         string? resourceFolder = SelectedResourceFolder;
         CloudResourcePanel.Visibility = ShowWhen(resourceFolder != null);
         Tracks.Visibility = ShowWhen(resourceFolder == null);
-        TrackListSummary.Visibility = ShowWhen(resourceFolder == null && (_page is "library" or "queue"));
+        TrackListSummary.Visibility = ShowWhen(resourceFolder == null && (_page is "library" or "queue" or "wave"));
         CollectionPicker.Visibility = ShowWhen(resourceFolder == null);
         ShuffleSelectionButton.IsEnabled = AppendSelectionButton.IsEnabled = false;
         if (resourceFolder != null)
@@ -120,7 +119,7 @@ public sealed partial class MainWindow
             "playlists" => (selectedPlaylist?.SongIds ?? []).SelectMany(id => byId[id]),
             "wave" => _wave,
             "queue" => _queue,
-            "player" or "settings" or "home" or "recap" => [],
+            "settings" or "home" or "recap" => [],
             _ => ApplyCollection(FilterByArtist(FilterByFolder(catalog)))
         };
 
@@ -138,6 +137,7 @@ public sealed partial class MainWindow
             "favorites" => "Добавьте треки в избранное через меню рядом с треком.",
             "playlists" when selectedPlaylist == null => "Создайте или выберите плейлист.",
             "playlists" => "Добавьте музыку через меню рядом с треком.",
+            "wave" when Mood == "history" => "Здесь появятся песни после первых прослушиваний.",
             "wave" when Mood == "favorites" => "Добавьте треки в избранное.",
             "wave" when Mood == "discover" => "Нет новых рекомендаций. Выберите другое настроение.",
             "wave" => "Добавьте музыку в медиатеку, чтобы собрать подборку.",
@@ -337,13 +337,16 @@ public sealed partial class MainWindow
         var favorite = new ToggleMenuFlyoutItem { Text = "Избранное", Tag = track, IsChecked = track.IsFavorite };
         favorite.Click += FavoriteClicked;
         actions.Items.Add(favorite);
-        AddAction("Играть следующим", PlayNext);
-        AddAction("В конец очереди", PlayLast);
-        AddAction("Волна по треку", SeedWave);
+        if (!_sheetOpen)
+        {
+            AddAction("Играть следующим", PlayNext);
+            AddAction("В конец очереди", PlayLast);
+            AddAction("Волна по треку", SeedWave);
+        }
         AddAction(HiddenIds.Contains(track.Id) ? "Вернуть в рекомендации" : "Не рекомендовать", ToggleHidden);
         if (!string.IsNullOrWhiteSpace(track.Artist))
             AddAction("Все песни исполнителя", OpenArtist);
-        if (_page == "queue" && string.IsNullOrWhiteSpace(Search.Text))
+        if (!_sheetOpen && _page == "queue" && string.IsNullOrWhiteSpace(Search.Text))
         {
             int index = _queue.FindIndex(t => IdComparer.Equals(t.Id, track.Id));
             if (index > 0) AddAction("Выше", (_, _) => MoveInQueue(track, -1));
@@ -352,18 +355,22 @@ public sealed partial class MainWindow
         if (_page == "queue" && !IsActive(track))
             AddAction("Убрать из очереди", RemoveFromQueue);
         AddAction("Добавить в плейлист", AddToPlaylist);
-        if (_page == "playlists")
+        if (!_sheetOpen && _page == "playlists")
             AddAction("Убрать из выбранного плейлиста", RemoveFromPlaylist);
-        if (_localPaths.ContainsKey(track.Id))
+        if (!_sheetOpen && _localPaths.ContainsKey(track.Id))
             AddAction("Убрать локальный файл из медиатеки", RemoveLocalFile);
-        else
+        else if (!_localPaths.ContainsKey(track.Id))
             AddAction("Слова песни", ShowLyrics);
         actions.ShowAt(button);
 
         void AddAction(string title, RoutedEventHandler handler)
         {
             var item = new MenuFlyoutItem { Text = title, Tag = track };
-            item.Click += handler;
+            item.Click += (source, ev) =>
+            {
+                if (_sheetOpen) SetSheet(false, false);
+                handler(source, ev);
+            };
             actions.Items.Add(item);
         }
     }
@@ -397,12 +404,28 @@ public sealed partial class MainWindow
         if (sender is not ToggleMenuFlyoutItem { Tag: SongItem track } item)
             return;
 
+        await SetFavoriteAsync(track, item.IsChecked);
+    }
+
+    private async Task SetFavoriteAsync(SongItem track, bool add)
+    {
         var updated = FavoriteIds.Where(id => !IdComparer.Equals(id, track.Id)).ToList();
-        if (item.IsChecked)
+        if (add)
             updated.Add(track.Id);
 
         if (_user != null)
-            await _profiles.UpdateFavoritesAsync(updated);
+        {
+            try { await _profiles.UpdateFavoritesAsync(updated); }
+            catch (Exception ex)
+            {
+                if (_closed) return;
+                SetSheet(false, false);
+                ShowError("Не удалось сохранить избранное.", ex);
+                UpdateTrackList();
+                return;
+            }
+            if (_closed) return;
+        }
         else
         {
             _settings.GuestFavorites = updated;
@@ -413,8 +436,34 @@ public sealed partial class MainWindow
         UpdateTrackList();
     }
 
-    private void GenerateWave() =>
-        _wave = _recommendations.GenerateMyWaveQueue(RecommendationCatalog.ToList(), FavoriteIds.ToHashSet(IdComparer), _settings.RecentTrackIds, Mood);
+    private Dictionary<string, int> ProfilePlays() =>
+        _listening.ForProfile(StatsProfile).GroupBy(entry => entry.TrackId, IdComparer)
+            .ToDictionary(group => group.Key, group => group.Sum(entry => entry.Plays), IdComparer);
+
+    private List<SongItem> RecommendWave(IEnumerable<SongItem> source) =>
+        _recommendations.GenerateMyWaveQueue(source.ToList(), FavoriteIds.ToHashSet(IdComparer),
+            _settings.RecentTrackIds, Mood, ProfilePlays());
+
+    private void GenerateWave() => _wave = RecommendWave(RecommendationCatalog);
+
+    private void ExtendWave(object sender, RoutedEventArgs args)
+    {
+        var used = _wave.Select(t => t.Id).ToHashSet(IdComparer);
+        var extra = RecommendWave(RecommendationCatalog.Where(t => !used.Contains(t.Id))).Take(12).ToList();
+        if (extra.Count == 0)
+        {
+            ShowNotice("Все подходящие песни уже в волне. Попробуйте другое настроение.");
+            return;
+        }
+        Search.Text = "";
+        bool playingWave = _wave.Count > 0 && _current != null &&
+            _queue.Select(t => t.Id).SequenceEqual(_wave.Select(t => t.Id), IdComparer);
+        if (playingWave) _queue.AddRange(extra);
+        _wave.AddRange(extra);
+        UpdateTrackList();
+        Tracks.ScrollIntoView(extra[0]);
+        ShowNotice($"В подборку добавлено песен: {extra.Count}.");
+    }
 
     private void RefreshWave(object sender, RoutedEventArgs args)
     {

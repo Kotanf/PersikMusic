@@ -7,7 +7,6 @@
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <UseWPF>true</UseWPF>
     <NoWarn>$(NoWarn);MSTEST0037</NoWarn>
   </PropertyGroup>
 
@@ -16,7 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\PersikMusic.csproj" />
+    <ProjectReference Include="..\Core\PersikMusic.Core.csproj" />
     <ProjectReference Include="..\PersikMusic.Api\PersikMusic.Api.csproj" Aliases="server" />
   </ItemGroup>
 

@@ -46,12 +46,14 @@ public sealed partial class MainWindow : Window
         {
             if (_closed || !change.DidPresenterChange) return;
             bool mini = window.Presenter.Kind == AppWindowPresenterKind.CompactOverlay;
+            if (mini) SetSheet(false, false);
             Navigation.Visibility = PlayerBar.Visibility = ShowWhen(!mini);
             CompactPlayer.Visibility = ShowWhen(mini);
             UpdateMeterState();
             if (mini) AnimateEntry(CompactPlayer);
         };
 
+        _settings.HiddenRecommendations ??= new();
         _settings.LocalTrackPaths ??= [];
         _settings.GuestFavorites ??= [];
         _settings.RecentTrackIds ??= [];
@@ -437,6 +439,7 @@ public sealed partial class MainWindow : Window
         bool playing = readyToPlay && _audio?.IsPlaying() == true;
         TimeSpan position = readyToPlay ? _audio?.CurrentTime ?? TimeSpan.Zero : TimeSpan.Zero;
         TimeSpan duration = readyToPlay ? _audio?.TotalTime ?? TimeSpan.Zero : TimeSpan.Zero;
+        if (_sheetOpen) RefreshSheet(track);
         NowTitle.Text = track?.Title ?? "Выберите трек";
         NowArtist.Text = track?.Artist ?? string.Empty;
         PlayerLabel.Text = _pending != null ? $"Загрузка · {track?.Title}" : track?.Title ?? "Ничего не играет";
@@ -490,6 +493,7 @@ public sealed partial class MainWindow : Window
     {
         _settings.Shuffle = ShuffleButton.IsChecked == true;
         _settings.RepeatOne = RepeatButton.IsChecked == true;
+        if (_sheetOpen) RefreshSheet(_pending ?? _current);
         AppSettingsService.Save(_settings);
     }
 
@@ -523,6 +527,7 @@ public sealed partial class MainWindow : Window
         _closed = true;
         Windows.Media.Devices.MediaDevice.DefaultAudioRenderDeviceChanged -= DefaultOutputChanged;
         _timer.Stop();
+        _sheetAnimation?.Stop();
         _meter.Stop();
         _searchDelay.Stop();
         _seekDelay.Stop();

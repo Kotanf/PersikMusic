@@ -43,30 +43,6 @@ namespace PersikMusic.Tests
         }
 
         [TestMethod]
-        public void GenerateAiPlaylists_ProducesStandardSmartMixes()
-        {
-            var service = new AiPlaylistService();
-            var tracks = CreateMockTracks();
-
-            var playlists = service.GenerateAiPlaylists(tracks);
-
-            Assert.IsNotNull(playlists);
-            Assert.IsGreaterThanOrEqualTo(4, playlists.Count);
-
-            var energy = playlists.FirstOrDefault(p => p.Id == "ai-energy");
-            Assert.IsNotNull(energy, "ai-energy should exist");
-            Assert.AreNotEqual(0, energy.Songs.Count);
-
-            var chill = playlists.FirstOrDefault(p => p.Id == "ai-chill");
-            Assert.IsNotNull(chill, "ai-chill should exist");
-            Assert.AreNotEqual(0, chill.Songs.Count);
-
-            var hiRes = playlists.FirstOrDefault(p => p.Id == "ai-hires");
-            Assert.IsNotNull(hiRes, "ai-hires should exist");
-            Assert.IsTrue(hiRes.Songs.All(s => s.IsHiRes || s.QualityBadge.Contains("24-bit") || s.QualityBadge.Contains("32-bit")));
-        }
-
-        [TestMethod]
         public void GenerateMyWaveQueue_PutsFavoritesAndAffinityFirst()
         {
             var service = new AiPlaylistService();
@@ -141,37 +117,49 @@ namespace PersikMusic.Tests
         }
 
         [TestMethod]
-        public void GenerateAiPlaylists_GeneratesHits2026AndHits2027Playlists()
+        public void PromptCountIgnoresYearsAndRespectsMaximum()
         {
-            var service = new AiPlaylistService();
-            var tracks = CreateMockTracks();
-
-            var playlists = service.GenerateAiPlaylists(tracks);
-
-            var hits2026 = playlists.FirstOrDefault(p => p.Id == "ai-hits-2026");
-            Assert.IsNotNull(hits2026, "ai-hits-2026 should be generated");
-            Assert.IsTrue(hits2026.Title.Contains("2026"));
-            Assert.AreNotEqual(0, hits2026.Songs.Count);
-            Assert.IsFalse(string.IsNullOrWhiteSpace(hits2026.CoverUrl));
-
-            var hits2027 = playlists.FirstOrDefault(p => p.Id == "ai-hits-2027");
-            Assert.IsNotNull(hits2027, "ai-hits-2027 should be generated");
-            Assert.IsTrue(hits2027.Title.Contains("2027"));
-            Assert.AreNotEqual(0, hits2027.Songs.Count);
-            Assert.IsFalse(string.IsNullOrWhiteSpace(hits2027.CoverUrl));
+            Assert.AreEqual(8, AiPlaylistService.RequestedCount("8 треков для работы"));
+            Assert.AreEqual(3, AiPlaylistService.RequestedCount("3 песни из облака"));
+            Assert.AreEqual(1, AiPlaylistService.RequestedCount("1 песню"));
+            Assert.AreEqual(12, AiPlaylistService.RequestedCount("2026 год"));
+            Assert.AreEqual(12, AiPlaylistService.RequestedCount("50 композиций"));
         }
 
         [TestMethod]
-        public void AiCoverArtGenerator_GeneratesValidCoverFiles()
+        public void PromptCombinesLocalExclusionsAndCloudFilter()
         {
-            string cover2026 = AiCoverArtGenerator.GetOrCreateCover("test-hits-2026", "ХИТЫ", "2026", theme: CoverTheme.ElectricCyan);
-            Assert.IsFalse(string.IsNullOrWhiteSpace(cover2026), "Cover path must not be empty");
-            Assert.IsTrue(System.IO.File.Exists(cover2026), "Cover file must exist on disk");
-            Assert.IsTrue(new System.IO.FileInfo(cover2026).Length > 1000, "Cover file must have real image data");
+            var service = new AiPlaylistService();
+            var songs = CreateMockTracks();
+            foreach (var t in songs.Take(3)) t.CloudPath = t.Id;
+            var selected = service.BuildPromptQueue("из облака без избранного без недавних", songs, ["1"], ["2"]);
+            Assert.AreEqual("3", selected.Single().Id);
+            Assert.IsTrue(service.BuildPromptQueue("музыка с компьютера", songs, [], []).All(t => t.CloudPath == ""));
+        }
 
-            string customCover = AiCoverArtGenerator.GenerateCustomPlaylistCover("Мой Драйв 2027", "СПЕЦИАЛЬНЫЙ ВЫПУСК");
-            Assert.IsFalse(string.IsNullOrWhiteSpace(customCover), "Custom cover path must not be empty");
-            Assert.IsTrue(System.IO.File.Exists(customCover), "Custom cover file must exist on disk");
+        [TestMethod]
+        public void HistoryAndDiscoveryAreDisjointEvenOutsideRecentTen()
+        {
+            var service = new AiPlaylistService();
+            var songs = CreateMockTracks();
+            Dictionary<string,int> history = new() { ["1"] = 2, ["3"] = 1 };
+            var familiar = service.GenerateMyWaveQueue(songs, [], [], "history", history);
+            CollectionAssert.AreEquivalent(new[] { "1", "3" }, familiar.Select(t => t.Id).ToArray());
+            var discovery = service.GenerateMyWaveQueue(songs, ["4"], ["5"], "discover", history);
+            CollectionAssert.AreEquivalent(new[] { "2", "6", "7", "8" }, discovery.Select(t => t.Id).ToArray());
+            var prompt = service.BuildPromptQueue("что я ещё не слушал", songs, [], [], plays: history);
+            Assert.AreEqual(6, prompt.Count);
+            Assert.IsFalse(prompt.Any(t => history.ContainsKey(t.Id)));
+        }
+
+        [TestMethod]
+        public void FocusPrioritizesInstrumentalTagsAndPreservesUniqueSongs()
+        {
+            var songs = CreateMockTracks();
+            songs.Add(songs[0]);
+            var mix = new AiPlaylistService().BuildPromptQueue("Музыка для учёбы", songs, [], []);
+            Assert.AreEqual(8, mix.Count);
+            Assert.IsTrue(mix.First().Id is "3" or "4" or "8");
         }
     }
 }
