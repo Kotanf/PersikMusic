@@ -2,8 +2,8 @@ using System.Reflection;
 using System.Resources;
 using System.Runtime.InteropServices;
 using System.Windows;
-[assembly: AssemblyTitle("Persik Groove Music")]
-[assembly: AssemblyProduct("Persik Groove Music")]
+[assembly: AssemblyTitle("Персик Музыка LTSC")]
+[assembly: AssemblyProduct("Персик Музыка LTSC")]
 [assembly: AssemblyDescription("Modern Groove Music Player for Windows 10 & 11 with Hi-Fi Bit-Perfect Engine, Dolby Atmos, and AI Editorial Covers.")]
 [assembly: AssemblyCompany("Persik Music Team")]
 [assembly: AssemblyCopyright("Copyright © 2026 Persik Music Team")]
@@ -18,6 +18,6 @@ using System.Windows;
 [assembly: DefaultDllImportSearchPaths(
     DllImportSearchPath.System32 |
     DllImportSearchPath.UserDirectories)]
-[assembly: AssemblyVersion("10.0.1010.1")]
-[assembly: AssemblyFileVersion("10.0.1010.1")]
-[assembly: AssemblyInformationalVersion("10.0.1010.1")]
+[assembly: AssemblyVersion("10.0.1009.0")]
+[assembly: AssemblyFileVersion("10.0.1009.0")]
+[assembly: AssemblyInformationalVersion("10.0.1009 LTSC")]

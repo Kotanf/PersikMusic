@@ -1900,7 +1900,19 @@ namespace PersikMusic
             if (e.OriginalSource is System.Windows.Controls.TextBox || e.OriginalSource is Wpf.Ui.Controls.TextBox)
                 return;
 
-            if (e.Key == Key.Space)
+            if (e.IsRepeat && e.Key is Key.Space or Key.M)
+            {
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && SearchBox.IsVisible)
+            {
+                e.Handled = true;
+                SearchBox.Focus();
+                SearchBox.SelectAll();
+            }
+            else if (e.Key == Key.Space)
             {
                 e.Handled = true;
                 PlayPause_Click(this, new RoutedEventArgs());

@@ -1,6 +1,5 @@
 <Solution>
   <Project Path="PersikMusic.Api/PersikMusic.Api.csproj" />
   <Project Path="PersikMusic.csproj" />
-  <Project Path="PersikMusic.WinUI3/PersikMusic.WinUI3.csproj" />
   <Project Path="PersikMusic.Tests/PersikMusic.Tests.csproj" />
 </Solution>
