@@ -62,6 +62,7 @@ public sealed class BackendApiClient
         cancellationToken.ThrowIfCancellationRequested();
         lock (FileSync)
         {
+            EnsureReadable();
             var user = FindUser(username.Trim());
             if (user == null)
                 return Task.FromResult<User?>(null);
@@ -83,6 +84,7 @@ public sealed class BackendApiClient
         cancellationToken.ThrowIfCancellationRequested();
         lock (FileSync)
         {
+            EnsureReadable();
             string clean = username.Trim();
             if (clean.Length is < 3 or > 32 || password.Length is < 12 or > 128 || FindUser(clean) != null)
                 return Task.FromResult<User?>(null);
@@ -110,6 +112,7 @@ public sealed class BackendApiClient
         cancellationToken.ThrowIfCancellationRequested();
         lock (FileSync)
         {
+            EnsureReadable();
             string clean = string.IsNullOrWhiteSpace(username) ? "Persik" : username.Trim();
             var existing = FindUser(clean);
             if (existing != null)
@@ -252,28 +255,40 @@ public sealed class BackendApiClient
 
     private Guid PlaylistOwnerId => _currentUser?.Id ?? Guid.Empty;
 
+    private bool _storeUnreadable;
+
+    private void EnsureReadable()
+    {
+        if (_storeUnreadable)
+            throw new IOException("Не удалось прочитать профиль. Исходный файл сохранён.");
+    }
+
     private void LoadLocalStore()
     {
         try
         {
-            if (File.Exists(_storePath))
-            {
-                string json = File.ReadAllText(_storePath);
-                var loaded = JsonSerializer.Deserialize<UserStoreData>(json);
-                if (loaded != null)
-                {
-                    _store = loaded;
-                    return;
-                }
-            }
+            using var stream = File.OpenRead(_storePath);
+            var loaded = JsonSerializer.Deserialize<UserStoreData>(stream);
+            if (loaded?.Users == null || loaded.Playlists == null ||
+                loaded.Users.Any(u => u?.Password == null || string.IsNullOrWhiteSpace(u.Username)) ||
+                loaded.Playlists.Any(p => p?.SongIds == null || p.Name == null))
+                throw new JsonException();
+            _store = loaded;
         }
-        catch { }
-
-        _store = new UserStoreData();
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // First launch.
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _storeUnreadable = true;
+            System.Diagnostics.Trace.TraceWarning("Cannot read profile: {0}", ex.GetType().Name);
+        }
     }
 
     private bool SaveLocalStore()
     {
+        if (_storeUnreadable) return false;
         string temporary = _storePath + $".{Guid.NewGuid():N}.tmp";
         try
         {
@@ -295,7 +310,9 @@ public sealed class BackendApiClient
 
     private sealed class UserStoreData
     {
+        [System.Text.Json.Serialization.JsonRequired]
         public List<User> Users { get; set; } = new();
+        [System.Text.Json.Serialization.JsonRequired]
         public List<Playlist> Playlists { get; set; } = new();
         public string? CurrentUserId { get; set; }
     }

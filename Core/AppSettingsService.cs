@@ -6,6 +6,10 @@ namespace PersikMusic.Core
 {
     public sealed class AppSettings
     {
+        [System.Text.Json.Serialization.JsonExtensionData]
+        public Dictionary<string, JsonElement>? AdditionalSettings { get; set; }
+        internal bool ReadOnlyAfterLoadError { get; init; }
+
         public float DefaultVolume { get; set; } = 0.7f;
         public bool SendDiagnostics { get; set; } = true;
         public bool SmoothTransitions { get; set; } = true;
@@ -46,33 +50,37 @@ namespace PersikMusic.Core
         private static readonly string SettingsFile =
             Path.Combine(SettingsFolder, "settings.json");
 
-        public static AppSettings Load()
+        private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
+
+        public static AppSettings Load() => Load(SettingsFile);
+
+        internal static AppSettings Load(string path)
         {
             try
             {
-                if (!File.Exists(SettingsFile))
-                    return new AppSettings();
-
-                string json = File.ReadAllText(SettingsFile);
-                return JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+                using var stream = File.OpenRead(path);
+                return JsonSerializer.Deserialize<AppSettings>(stream) ?? throw new JsonException();
             }
-            catch
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
                 return new AppSettings();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                System.Diagnostics.Trace.TraceWarning("Cannot read settings: {0}", ex.GetType().Name);
+                return new AppSettings { ReadOnlyAfterLoadError = true };
             }
         }
 
         public static void Save(AppSettings settings)
         {
+            if (settings.ReadOnlyAfterLoadError) return;
             string temporary = SettingsFile + $".{Guid.NewGuid():N}.tmp";
             try
             {
                 Directory.CreateDirectory(SettingsFolder);
-                string json = JsonSerializer.Serialize(settings, new JsonSerializerOptions
-                {
-                    WriteIndented = true
-                });
-                File.WriteAllText(temporary, json);
+                using (var stream = File.Create(temporary))
+                    JsonSerializer.Serialize(stream, settings, WriteOptions);
                 File.Move(temporary, SettingsFile, overwrite: true);
             }
             catch

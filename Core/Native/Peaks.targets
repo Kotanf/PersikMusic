@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup Condition="'$(OS)' == 'Windows_NT' and ('$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == 'win-x64')">
+    <PeaksSource>$(MSBuildThisFileDirectory)</PeaksSource>
+  </PropertyGroup>
+  <Target Name="CompileStereoPeaks" Condition="'$(PeaksSource)' != '' and '$(NativePeaks)' != 'false' and Exists('$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe')"
+          Inputs="$(PeaksSource)Peaks.cpp;$(PeaksSource)build.cmd" Outputs="$(IntermediateOutputPath)native\PersikPeaks.dll">
+    <MakeDir Directories="$(IntermediateOutputPath)native" />
+    <Exec WorkingDirectory="$(IntermediateOutputPath)native" Command="&quot;$(PeaksSource)build.cmd&quot;" />
+  </Target>
+  <Target Name="IncludeStereoPeaks" BeforeTargets="AssignTargetPaths" DependsOnTargets="CompileStereoPeaks"
+          Condition="'$(PeaksSource)' != '' and '$(NativePeaks)' != 'false' and '$(DesignTimeBuild)' != 'true'">
+    <ItemGroup Condition="Exists('$(IntermediateOutputPath)native\PersikPeaks.dll')">
+      <None Include="$(IntermediateOutputPath)native\PersikPeaks.dll" TargetPath="PersikPeaks.dll"
+            CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

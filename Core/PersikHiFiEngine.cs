@@ -252,6 +252,7 @@ namespace PersikMusic.Core
 
         public PersikHiFiEngine(ISampleProvider source)
         {
+            _ = NativePeaks.Available; // Resolve once before the playback callback.
             _source = source ?? throw new ArgumentNullException(nameof(source));
             _channels = source.WaveFormat.Channels;
             _sampleRate = source.WaveFormat.SampleRate;
@@ -490,6 +491,13 @@ namespace PersikMusic.Core
 
         private void MeasurePeaks(float[] buffer, int offset, int frames)
         {
+            if (_channels == 2 && NativePeaks.TryMeasure(buffer, offset, frames, out var left, out var right))
+            {
+                _leftPeak = left;
+                _rightPeak = right;
+                return;
+            }
+
             float lPeak = 0f, rPeak = 0f;
             for (int i = 0; i < frames; i++)
             {

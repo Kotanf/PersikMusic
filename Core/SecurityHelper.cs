@@ -30,7 +30,7 @@ namespace PersikMusic.Core
 
         public static bool VerifyPassword(string password, string storedHash)
         {
-            if (string.IsNullOrWhiteSpace(password) || string.IsNullOrWhiteSpace(storedHash))
+            if (storedHash is not { Length: <= 512 } || string.IsNullOrWhiteSpace(password) || string.IsNullOrWhiteSpace(storedHash))
                 return false;
 
             if (storedHash.StartsWith(HashPrefix, StringComparison.OrdinalIgnoreCase))
@@ -71,7 +71,7 @@ namespace PersikMusic.Core
 
         public static bool NeedsRehash(string storedHash)
         {
-            if (!storedHash.StartsWith(HashPrefix, StringComparison.OrdinalIgnoreCase))
+            if (storedHash is not { Length: <= 512 } || !storedHash.StartsWith(HashPrefix, StringComparison.OrdinalIgnoreCase))
                 return false;
 
             string[] parts = storedHash.Split('$');

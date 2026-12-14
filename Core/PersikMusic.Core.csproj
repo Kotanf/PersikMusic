@@ -28,4 +28,5 @@
     <Compile Include="..\Models\*.cs" Link="Models\%(Filename)%(Extension)" />
     <Compile Include="..\Services\AiPlaylistService.cs" Link="Services\%(Filename)%(Extension)" />
   </ItemGroup>
+  <Import Project="Native/Peaks.targets" />
 </Project>
