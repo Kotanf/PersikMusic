@@ -267,7 +267,7 @@ namespace PersikMusic.Services
         }
 
         /// <summary>
-        /// Умный ИИ-поиск с транслитерацией, терпимостью к опечаткам (Fuzzy) и тегами качества.
+        /// Поиск по тексту, транслитерации, раскладке клавиатуры и тегам качества.
         /// </summary>
         public List<SongItem> SmartSearch(string query, IEnumerable<SongItem> catalog)
         {
@@ -276,6 +276,10 @@ namespace PersikMusic.Services
 
             string raw = query.Trim().ToLowerInvariant();
             string translit = Transliterate(raw);
+            string layout = raw.Length >= 3 ? SwapLayout(raw) : raw;
+            string[]? moodKeywords = raw.Contains("драйв") || raw.Contains("энерг") || raw.Contains("drive") || raw.Contains("energy")
+                ? EnergyKeywords : raw.Contains("чил") || raw.Contains("релакс") || raw.Contains("chill") || raw.Contains("calm")
+                ? ChillKeywords : raw.Contains("кибер") || raw.Contains("cyber") || raw.Contains("synth") ? CyberKeywords : null;
             string[] rawTokens = raw.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             string[] translitTokens = translit.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
@@ -283,10 +287,8 @@ namespace PersikMusic.Services
 
             var scored = catalog.Select(song =>
             {
-                string title = (song.Title ?? string.Empty).ToLowerInvariant();
-                string artist = (song.Artist ?? string.Empty).ToLowerInvariant();
-                string combined = $"{title} {artist}";
-                string combinedTranslit = Transliterate(combined);
+                var text = Searchable(song);
+                string title = text.Title, artist = text.Artist, combined = text.Combined, combinedTranslit = text.Latin;
 
                 double score = 0;
 
@@ -295,6 +297,8 @@ namespace PersikMusic.Services
                     score += 100.0;
                 else if (combinedTranslit.Contains(raw, StringComparison.OrdinalIgnoreCase) || combined.Contains(translit, StringComparison.OrdinalIgnoreCase))
                     score += 85.0;
+                else if (layout != raw && combined.Contains(layout, StringComparison.Ordinal))
+                    score += 70.0;
 
                 // 2. Пословное совпадение
                 foreach (var token in rawTokens)
@@ -319,24 +323,9 @@ namespace PersikMusic.Services
                     score += 40.0;
                 }
 
-                // 4. Поиск по настроению (чилл, драйв, кибер)
-                if (raw.Contains("драйв") || raw.Contains("энерг") || raw.Contains("drive") || raw.Contains("energy"))
-                {
-                    if (EnergyKeywords.Any(k => MatchesKeyword(combined, k)))
-                        score += 30.0;
-                }
-                else if (raw.Contains("чил") || raw.Contains("релакс") || raw.Contains("chill") || raw.Contains("calm"))
-                {
-                    if (ChillKeywords.Any(k => MatchesKeyword(combined, k)))
-                        score += 30.0;
-                }
-                else if (raw.Contains("кибер") || raw.Contains("cyber") || raw.Contains("synth"))
-                {
-                    if (CyberKeywords.Any(k => MatchesKeyword(combined, k)))
-                        score += 30.0;
-                }
-
-                return new { Song = song, Score = score };
+                if (moodKeywords != null && moodKeywords.Any(k => MatchesKeyword(combined, k)))
+                    score += 30.0;
+                return (Song: song, Score: score);
             })
             .Where(x => x.Score > 15.0)
             .OrderByDescending(x => x.Score)
@@ -448,6 +437,40 @@ namespace PersikMusic.Services
                 if (MatchesKeyword(combined, k)) set.Add("cyber");
             }
             return set;
+        }
+
+        private sealed record SearchText(string OriginalTitle, string OriginalArtist, string Title,
+            string Artist, string Combined, string Latin);
+
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<SongItem, SearchText> _searchIndex = new();
+
+        private SearchText Searchable(SongItem song)
+        {
+            string originalTitle = song.Title ?? "";
+            string originalArtist = song.Artist ?? "";
+            if (_searchIndex.TryGetValue(song, out var cached) &&
+                cached.OriginalTitle == originalTitle && cached.OriginalArtist == originalArtist) return cached;
+            string title = originalTitle.ToLowerInvariant();
+            string artist = originalArtist.ToLowerInvariant();
+            string combined = $"{title} {artist}";
+            var text = new SearchText(originalTitle, originalArtist, title, artist, combined, Transliterate(combined));
+            _searchIndex.AddOrUpdate(song, text);
+            return text;
+        }
+
+        private static string SwapLayout(string query)
+        {
+            const string latin = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`";
+            const string russian = "йцукенгшщзхъфывапролджэячсмитьбюё";
+            return string.Create(query.Length, query, static (span, value) =>
+            {
+                for (int i = 0; i < value.Length; i++)
+                {
+                    int en = latin.IndexOf(value[i]);
+                    int ru = russian.IndexOf(value[i]);
+                    span[i] = en >= 0 ? russian[en] : ru >= 0 ? latin[ru] : value[i];
+                }
+            });
         }
 
         private static string Transliterate(string text)

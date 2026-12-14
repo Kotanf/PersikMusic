@@ -343,6 +343,7 @@ public sealed partial class MainWindow
         favorite.Click += FavoriteClicked;
         actions.Items.Add(favorite);
         AddRatingMenu(actions, track);
+        AddAction("Скопировать название", CopyTrackTitle);
         if (!_sheetOpen)
         {
             AddAction("Играть следующим", PlayNext);

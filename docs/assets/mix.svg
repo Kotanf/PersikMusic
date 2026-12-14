@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="336" viewBox="0 0 1200 336" role="img" aria-label="Персик Музыка 10.0.1010.4 — Радио и автоподборки">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="336" viewBox="0 0 1200 336" role="img" aria-label="Персик Музыка 10.0.1010.5 — Радио и автоподборки">
 <defs>
  <linearGradient id="bg" x2="1" y2=".5"><stop stop-color="#151220"/><stop offset="1" stop-color="#412441"/></linearGradient>
  <radialGradient id="disc" cx=".28" cy=".22" r=".86"><stop stop-color="#ffe2a6"/><stop offset=".46" stop-color="#ff9262"/><stop offset="1" stop-color="#df4674"/></radialGradient>
@@ -29,7 +29,7 @@
 <g fill="#ffad85"><ellipse cx="211" cy="309" rx="17" ry="9"/><ellipse cx="329" cy="309" rx="17" ry="9"/></g>
 <g fill="#e6dfff"><rect x="160" y="435.76" width="4" height="8" rx="2"/><rect x="169" y="437.09" width="4" height="15" rx="2"/><rect x="178" y="439.0" width="4" height="20" rx="2"/><rect x="187" y="448.99" width="4" height="8" rx="2"/><rect x="196" y="448.56" width="4" height="16" rx="2"/><rect x="205" y="444.71" width="4" height="30" rx="2"/><rect x="214" y="453.44" width="4" height="18" rx="2"/><rect x="223" y="460.75" width="4" height="8" rx="2"/><rect x="232" y="459.14" width="4" height="15" rx="2"/><rect x="241" y="456.11" width="4" height="24" rx="2"/><rect x="250" y="453.16" width="4" height="32" rx="2"/><rect x="259" y="462.79" width="4" height="14" rx="2"/><rect x="268" y="465.5" width="4" height="9" rx="2"/><rect x="277" y="457.79" width="4" height="24" rx="2"/><rect x="286" y="460.16" width="4" height="18" rx="2"/><rect x="295" y="451.11" width="4" height="34" rx="2"/><rect x="304" y="461.14" width="4" height="11" rx="2"/><rect x="313" y="461.25" width="4" height="7" rx="2"/><rect x="322" y="453.94" width="4" height="17" rx="2"/><rect x="331" y="446.71" width="4" height="26" rx="2"/><rect x="340" y="450.56" width="4" height="12" rx="2"/><rect x="349" y="448.99" width="4" height="8" rx="2"/><rect x="358" y="440.0" width="4" height="18" rx="2"/><rect x="367" y="438.59" width="4" height="12" rx="2"/><rect x="376" y="436.26" width="4" height="7" rx="2"/></g></svg>
 <g font-family="Segoe UI,DejaVu Sans,sans-serif">
-<text x="64" y="79" font-weight="600" font-size="21" letter-spacing="3" fill="#ffb47f">WINDOWS 11   /   10.0.1010.4</text>
+<text x="64" y="79" font-weight="600" font-size="21" letter-spacing="3" fill="#ffb47f">WINDOWS 11   /   10.0.1010.5</text>
 <text x="60" y="184" font-weight="700" font-size="70" letter-spacing="-3" fill="#fff7f1">Персик Музыка</text>
 <text x="64" y="256" font-size="28" fill="#f3d9ee">ИИ-диджей · Оценки · Обложки</text>
 </g></g></svg>

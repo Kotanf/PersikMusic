@@ -161,5 +161,29 @@ namespace PersikMusic.Tests
             Assert.AreEqual(8, mix.Count);
             Assert.IsTrue(mix.First().Id is "3" or "4" or "8");
         }
+        [TestMethod]
+        public void SearchRecognizesBothKeyboardLayoutsAndPrefersExactMatch()
+        {
+            var service = new AiPlaylistService();
+            var ru = new SongItem { Id = "ru", Title = "Привет" };
+            var en = new SongItem { Id = "en", Title = "Hello" };
+            Assert.AreEqual(ru, service.SmartSearch("ghbdtn", [en,ru]).Single());
+            Assert.AreEqual(en, service.SmartSearch("руддщ", [en,ru]).Single());
+            var exact = new SongItem { Id = "exact", Title = "ghbdtn" };
+            Assert.AreEqual(exact, service.SmartSearch("ghbdtn", [ru,exact]).First());
+        }
+
+        [TestMethod]
+        public void SearchRefreshesCachedArtistAndTitleAfterEdits()
+        {
+            var service = new AiPlaylistService();
+            var song = new SongItem { Title = "Север", Artist = "Зима" };
+            Assert.AreEqual(song, service.SmartSearch("sever", [song]).Single());
+            song.Title = "Море";
+            song.Artist = "Лето";
+            Assert.IsEmpty(service.SmartSearch("sever", [song]));
+            Assert.IsEmpty(service.SmartSearch("зима", [song]));
+            Assert.AreEqual(song, service.SmartSearch("leto", [song]).Single());
+        }
     }
 }
