@@ -48,7 +48,7 @@ li:nth-child(2):before{background:var(--lilac)}
 h3{font-size:24px;margin:12px 0 6px;letter-spacing:-.04em}
 footer{border:0;border-top:1px solid #211b262f;font-size:15px;flex-wrap:wrap}
 @media(max-width:800px){
-nav a:not(:last-child){display:none}
+header nav a:not(:last-child){display:none}
 .brand{font-size:18px;gap:6px}
 header{padding:15px 0}
 .hero,.features,ol{grid-template-columns:1fr;gap:36px}
