@@ -16,7 +16,9 @@ public sealed partial class MainWindow
     private static readonly Lazy<Document> ShortTerms = new(() => ReadTerms("terms"));
     private static readonly Lazy<Document> FullTerms = new(() => ReadTerms("agreement"));
 
-    // Only the two embedded, static documents are read. External HTML never enters the UI.
+    private static readonly Lazy<Document> Privacy = new(() => ReadTerms("privacy"));
+
+    // Only the embedded, static documents are read. External HTML never enters the UI.
     private static Document ReadTerms(string name)
     {
         using var stream = typeof(MainWindow).Assembly.GetManifestResourceStream($"Legal.{name}.html")
@@ -32,15 +34,15 @@ public sealed partial class MainWindow
         try
         {
             var mode = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch,
-                ItemsSource = new[] { "Краткая памятка", "Полный текст" }, SelectedIndex = ReferenceEquals(sender, TermsFull) ? 1 : 0 };
+                ItemsSource = new[] { "Краткая памятка", "Полный текст", "Политика конфиденциальности" }, SelectedIndex = ReferenceEquals(sender, TermsPrivacy) ? 2 : ReferenceEquals(sender, TermsFull) ? 1 : 0 };
             var search = new TextBox { PlaceholderText = "Найти раздел или фразу" };
             var picker = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "Раздел" };
             AutomationProperties.SetAutomationId(mode, "TermsMode");
             AutomationProperties.SetName(mode, "Версия документа");
             AutomationProperties.SetAutomationId(search, "TermsSearch");
-            AutomationProperties.SetName(search, "Поиск по соглашению");
+            AutomationProperties.SetName(search, "Поиск по документу");
             AutomationProperties.SetAutomationId(picker, "TermsTopic");
-            AutomationProperties.SetName(picker, "Раздел соглашения");
+            AutomationProperties.SetName(picker, "Раздел документа");
             var body = new StackPanel { Spacing = 10 };
             var scroll = new ScrollViewer { Content = body, MaxHeight = Math.Clamp(Root.ActualHeight * .42, 130, 410) };
             var layout = new StackPanel { Spacing = 8, Width = Math.Clamp(Root.ActualWidth - 116, 200, 436) };
@@ -81,7 +83,7 @@ public sealed partial class MainWindow
                 if (matches.Length == 0) AddText("Совпадений нет. Попробуйте другое слово.", true);
                 foreach (var topic in matches)
                 {
-                    if (mode.SelectedIndex == 1 && picker.SelectedIndex > 0 &&
+                    if (mode.SelectedIndex > 0 && picker.SelectedIndex > 0 &&
                         !ReferenceEquals(topic, matches[picker.SelectedIndex - 1])) continue;
                     AddText(topic.Name, true);
                     foreach (var paragraph in topic.Paragraphs) AddText(paragraph);
@@ -92,8 +94,8 @@ public sealed partial class MainWindow
             void Filter()
             {
                 updating = true;
-                bool full = mode.SelectedIndex == 1;
-                document = full ? FullTerms.Value : ShortTerms.Value;
+                bool full = mode.SelectedIndex > 0;
+                document = mode.SelectedIndex switch { 2 => Privacy.Value, 1 => FullTerms.Value, _ => ShortTerms.Value };
                 string query = search.Text.Trim();
                 matches = document.Topics.Where(t => t.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
                     || t.Paragraphs.Any(p => p.Contains(query, StringComparison.OrdinalIgnoreCase))).ToArray();
@@ -108,11 +110,11 @@ public sealed partial class MainWindow
             search.TextChanged += (_, _) => Filter();
             picker.SelectionChanged += (_, _) => { if (!updating) Render(); };
             Filter();
-            await CreateDialog("Пользовательское соглашение", layout).ShowAsync();
+            await CreateDialog("Соглашение и конфиденциальность", layout).ShowAsync();
         }
         catch (Exception ex)
         {
-            if (!_closed) ShowError("Не удалось открыть соглашение.", ex);
+            if (!_closed) ShowError("Не удалось открыть документ.", ex);
         }
     }
 

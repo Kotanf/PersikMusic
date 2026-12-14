@@ -362,11 +362,12 @@
                                 <Button x:Name="SignOutButton" Content="Выйти" Click="SignOut" />
                             </StackPanel>
                             <Button x:Name="CloudAccountButton" Visibility="Collapsed" Content="Войти в командное облако" Click="CloudAccountClicked" />
-                            <TextBlock Text="Пользовательское соглашение" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,12,0,0" />
+                            <TextBlock Text="Пользовательское соглашение и данные" Style="{StaticResource SubtitleTextBlockStyle}" Margin="0,12,0,0" />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button x:Name="TermsShort" Content="Кратко" Click="OpenAgreement" />
                                 <Button x:Name="TermsFull" Content="Полный текст" Click="OpenAgreement" />
                             </StackPanel>
+                            <Button x:Name="TermsPrivacy" Content="Политика конфиденциальности" Click="OpenAgreement" />
                             <Expander Header="Клавиши и управление" HorizontalAlignment="Stretch">
                                 <StackPanel Spacing="8">
                             <TextBlock TextWrapping="Wrap" MaxWidth="440" Text="Ctrl+P — воспроизведение или пауза · Ctrl+M — мини-плеер · Ctrl+F — поиск · Ctrl+Shift+←/→ — смена трека" />

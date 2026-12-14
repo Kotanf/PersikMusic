@@ -23,7 +23,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Core\PersikMusic.Core.csproj" />
-    <EmbeddedResource Include="..\docs\terms.html;..\docs\agreement.html" LogicalName="Legal.%(Filename).html" />
+    <EmbeddedResource Include="..\docs\terms.html;..\docs\agreement.html;..\docs\privacy.html" LogicalName="Legal.%(Filename).html" />
     <Content Include="..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Home*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
