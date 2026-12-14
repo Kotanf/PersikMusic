@@ -5,6 +5,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);PERSIK_DESKTOP</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="PersikMusic.Tests" />
@@ -13,7 +14,6 @@
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <PackageReference Include="AWSSDK.S3" Version="4.1.4.3" />
     <PackageReference Include="DnsClient" Version="1.8.0" />
-    <PackageReference Include="MongoDB.Bson" Version="3.14.1" />
     <PackageReference Include="NAudio" Version="3.3.0" />
     <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.1" />
@@ -25,7 +25,7 @@
     <Compile Include="MusicList.cs;CloudArtworkIndex.cs;CloudFolders.cs" Link="Core\%(Filename)%(Extension)" />
     <Compile Include="Audio\*.cs" Link="Core\Audio\%(Filename)%(Extension)" />
     <Compile Include="Networking\*.cs" Link="Core\Networking\%(Filename)%(Extension)" />
-    <Compile Include="..\Models\*.cs" Link="Models\%(Filename)%(Extension)" />
+    <Compile Include="..\Models\User.cs;..\Models\Playlist.cs;..\Models\TrackInsight.cs" Link="Models\%(Filename)%(Extension)" />
     <Compile Include="..\Services\AiPlaylistService.cs" Link="Services\%(Filename)%(Extension)" />
   </ItemGroup>
   <Import Project="Native/Peaks.targets" />

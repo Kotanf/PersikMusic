@@ -140,7 +140,8 @@ public sealed partial class MainWindow
 
     private void UpdateHome()
     {
-        var byId = Catalog.ToLookup(track => track.Id, IdComparer);
+        var recentIds = _settings.RecentTrackIds.ToHashSet(IdComparer);
+        var byId = Catalog.Where(t => recentIds.Contains(t.Id)).ToLookup(track => track.Id, IdComparer);
         _recent = _settings.RecentTrackIds.SelectMany(id => byId[id]).Take(8).ToList();
         NoRecent.Visibility = ShowWhen(_recent.Count == 0);
         RecentTracks.ItemsSource = _recent;
@@ -187,7 +188,7 @@ public sealed partial class MainWindow
             UpdateTrackList();
     }
 
-    private IEnumerable<SongItem> FilterByFolder(List<SongItem> catalog) =>
+    private IEnumerable<SongItem> FilterByFolder(IEnumerable<SongItem> catalog) =>
         (FolderPicker.SelectedItem as ComboBoxItem)?.Tag switch
         {
             object value when ReferenceEquals(value, AllCloudFolders) => _cloudTracks,

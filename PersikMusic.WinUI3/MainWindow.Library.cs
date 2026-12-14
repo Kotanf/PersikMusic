@@ -102,7 +102,7 @@ public sealed partial class MainWindow
         Search.Visibility = Visibility.Visible;
         ArtistPicker.Visibility = ShowWhen(_page == "library");
         var selectedPlaylist = PlaylistPicker.SelectedItem as Playlist;
-        var catalog = Catalog.ToList();
+        var catalog = Catalog;
         var byId = _page == "playlists" ? catalog.ToLookup(track => track.Id, IdComparer) : null;
         var favorites = FavoriteIds.ToHashSet(IdComparer);
 

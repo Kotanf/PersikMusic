@@ -21,7 +21,7 @@ namespace PersikMusic.Core.Audio
     {
         public const int DefaultChunkSize = 512 * 1024; // 512 КБ на блок
         private const int MinChunkSize = 64 * 1024;
-        private const int MaxChunksInRam = 16;          // ~8 МБ в оперативной памяти
+        private const int MaxChunksInRam = 8;           // 4 MiB including read-ahead
         private const int PrefetchAhead = 4;            // блоков вперёд (≈2 МБ) — хватает на Hi-Res FLAC 24/192
         private const int MaxAttempts = 3;
         private const int MaxUnseekableBytes = 32 * 1024 * 1024;
@@ -243,7 +243,7 @@ namespace PersikMusic.Core.Audio
                     byte[] chunk;
                     try
                     {
-                        chunk = GetChunkTask(idx).GetAwaiter().GetResult();
+                        chunk = GetChunk(idx);
                     }
                     catch (OperationCanceledException) when (_disposed)
                     {
@@ -271,7 +271,7 @@ namespace PersikMusic.Core.Audio
             }
 
             if (total > 0 && _fullData == null)
-                PrefetchAhead_(lastPos / _chunkSize);
+                SchedulePrefetch(lastPos / _chunkSize);
 
             return total;
         }
@@ -299,8 +299,9 @@ namespace PersikMusic.Core.Audio
         // ───────────────────────── Загрузка блоков ─────────────────────────
 
         /// <summary>Возвращает блок из кэша, присоединяется к уже идущей загрузке или запускает новую.</summary>
-        private Task<byte[]> GetChunkTask(long idx)
+        private byte[] GetChunk(long idx)
         {
+            Task<byte[]> pending;
             lock (_lock)
             {
                 ThrowIfDisposed();
@@ -308,19 +309,25 @@ namespace PersikMusic.Core.Audio
                 if (_chunkCache.TryGetValue(idx, out var cached))
                 {
                     TouchLru(idx);
-                    return Task.FromResult(cached);
+                    return cached;
                 }
 
-                if (_inflight.TryGetValue(idx, out var running))
-                    return running;
-
-                var token = _cts.Token;
-                var task = Task.Run(() => DownloadChunkAsync(idx, token));
-                _inflight[idx] = task;
-                _ = task.ContinueWith(static failed => { _ = failed.Exception; }, CancellationToken.None,
-                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-                return task;
+                pending = _inflight.TryGetValue(idx, out var running) ? running : StartDownloadLocked(idx);
             }
+
+            // Downloads take _lock to publish their result. Never wait under it.
+            return pending.GetAwaiter().GetResult();
+        }
+
+        // Keep captured state off the cache-hit path.
+        private Task<byte[]> StartDownloadLocked(long idx)
+        {
+            var token = _cts.Token;
+            var task = Task.Run(() => DownloadChunkAsync(idx, token));
+            _inflight[idx] = task;
+            _ = task.ContinueWith(static failed => { _ = failed.Exception; }, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            return task;
         }
 
         private async Task<byte[]> DownloadChunkAsync(long idx, CancellationToken ct)
@@ -422,7 +429,7 @@ namespace PersikMusic.Core.Audio
             await using var stream = await content.ReadAsStreamAsync(token).ConfigureAwait(false);
             if (contentLength is >= 0)
             {
-                var result = new byte[(int)contentLength.Value];
+                var result = GC.AllocateUninitializedArray<byte>((int)contentLength.Value);
                 await stream.ReadExactlyAsync(result, token).ConfigureAwait(false);
                 return result;
             }
@@ -452,7 +459,7 @@ namespace PersikMusic.Core.Audio
             try { _cts.Cancel(); } catch (ObjectDisposedException) { }
         }
 
-        private void PrefetchAhead_(long currentChunk)
+        private void SchedulePrefetch(long currentChunk)
         {
             if (_disposed) return;
 
@@ -465,7 +472,7 @@ namespace PersikMusic.Core.Audio
                 // Leave foreground reads independent of slow speculative downloads after a seek.
                 for (long i = currentChunk + 1; i <= to && _inflight.Count < PrefetchAhead; i++)
                     if (!_chunkCache.ContainsKey(i) && !_inflight.ContainsKey(i))
-                        _ = GetChunkTask(i);
+                        _ = StartDownloadLocked(i);
             }
         }
 

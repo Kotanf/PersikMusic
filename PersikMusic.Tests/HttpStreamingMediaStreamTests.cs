@@ -100,11 +100,31 @@ namespace PersikMusic.Tests
                 int index = i * 31 % 128;
                 stream.Position = index * size;
                 Assert.AreEqual(index, stream.ReadByte());
-                Assert.IsTrue(stream.BufferUsage.Cached <= 16);
+                Assert.IsTrue(stream.BufferUsage.Cached <= 8);
                 Assert.IsTrue(stream.BufferUsage.Pending <= 5);
             }
             stream.Dispose();
             Assert.AreEqual((0, 0), stream.BufferUsage);
+        }
+
+        [TestMethod]
+        public async Task CachedReadsDoNotAllocatePerCall()
+        {
+            const int size = 65536;
+            using var client = new HttpClient(new MockHttpHandler(new byte[size]));
+            using var stream = await HttpStreamingMediaStream.CreateAsync(() => "https://audio.example/music", client, size);
+            var buffer = new byte[512];
+            stream.ReadExactly(buffer);
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            int total = 0;
+            for (int i = 0; i < 10000; i++)
+            {
+                stream.Position = 0;
+                total += stream.Read(buffer);
+            }
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+            Assert.AreEqual(buffer.Length * 10000, total);
+            Assert.IsTrue(allocated < 4096, $"Cached reads allocated {allocated} bytes");
         }
 
         private sealed class ConstantTone : NAudio.Wave.ISampleProvider

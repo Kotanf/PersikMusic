@@ -13,8 +13,11 @@ public static class CloudFolders
     public static bool IsInMusicFolders(string key)
     {
         int separator = key.IndexOf('/');
-        return separator >= 0 && separator < key.Length - 1 &&
-            Music.Contains(key[..separator], StringComparer.Ordinal);
+        if (separator <= 0 || separator == key.Length - 1) return false;
+        var folder = key.AsSpan(0, separator);
+        for (int i = 0; i < Music.Count; i++)
+            if (folder.SequenceEqual(Music[i])) return true;
+        return false;
     }
 
     public static bool IsResourceFolder(string? folder) => folder is "Pictures" or "Tekts";

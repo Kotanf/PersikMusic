@@ -71,6 +71,9 @@ namespace PersikMusic.Services
             if (mood == "discover")
                 allTracks = allTracks.Where(t => !favoriteIds.Contains(t.Id) && !recentSet.Contains(t.Id) && !(plays?.GetValueOrDefault(t.Id) > 0)).ToList();
 
+            string[]? keywords = mood.Equals("energy", StringComparison.OrdinalIgnoreCase) ? EnergyKeywords :
+                mood.Equals("chill", StringComparison.OrdinalIgnoreCase) ? ChillKeywords :
+                mood == "focus" ? FocusKeywords : null;
             var scored = allTracks.Select(song =>
             {
                 double score = Random.Shared.NextDouble() * 30.0; // Random jitter for non-repetitive streams
@@ -91,31 +94,16 @@ namespace PersikMusic.Services
                 int count = plays?.GetValueOrDefault(song.Id) ?? 0;
                 if (count > 0) score += Math.Min(38, 12 * Math.Log2(1.0 + count));
 
-                // Mood weighting
-                string combined = $"{song.Title} {song.Artist}".ToLowerInvariant();
-                if (mood.Equals("energy", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (EnergyKeywords.Any(k => MatchesKeyword(combined, k)))
-                        score += 180.0;
-                }
-                else if (mood.Equals("chill", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (ChillKeywords.Any(k => MatchesKeyword(combined, k)))
-                        score += 180.0;
-                }
-                else if (mood == "focus" && FocusKeywords.Any(k => MatchesKeyword(combined, k)))
+                if (keywords != null && MatchesAny($"{song.Title} {song.Artist}".ToLowerInvariant(), keywords))
                     score += 180;
-                else if (mood.Equals("favorites", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (favoriteIds.Contains(song.Id))
-                        score += 80.0;
-                }
+                if (mood.Equals("favorites", StringComparison.OrdinalIgnoreCase) && favoriteIds.Contains(song.Id))
+                    score += 80;
 
-                return new { Song = song, Score = score };
+                return (Song: song, Score: score);
             })
             .OrderByDescending(x => x.Score)
-            .Select(x => x.Song)
             .Take(40)
+            .Select(x => x.Song)
             .ToList();
 
             // Keep the leading recommendation, space out runs by the same real artist.
@@ -252,15 +240,15 @@ namespace PersikMusic.Services
                         score += 20.0; // Сохранение Hi-Res разрешения
                     }
 
-                    var songKeywords = GetKeywordsForSong(s);
-                    int sharedTags = currentKeywords.Intersect(songKeywords, StringComparer.OrdinalIgnoreCase).Count();
+                    var songKeywords = GetKeywordsForSong(s, currentKeywords);
+                    int sharedTags = System.Numerics.BitOperations.PopCount((uint)songKeywords);
                     score += sharedTags * 25.0; // Сходство по настроению и жанровым тегам
 
-                    return new { Song = s, Score = score };
+                    return (Song: s, Score: score);
                 })
                 .OrderByDescending(x => x.Score)
-                .Select(x => x.Song)
                 .Take(count)
+                .Select(x => x.Song)
                 .ToList();
 
             return scored;
@@ -323,7 +311,7 @@ namespace PersikMusic.Services
                     score += 40.0;
                 }
 
-                if (moodKeywords != null && moodKeywords.Any(k => MatchesKeyword(combined, k)))
+                if (moodKeywords != null && MatchesAny(combined, moodKeywords))
                     score += 30.0;
                 return (Song: song, Score: score);
             })
@@ -358,7 +346,7 @@ namespace PersikMusic.Services
             string desc;
             string tip;
 
-            if (EnergyKeywords.Any(k => MatchesKeyword(combined, k)))
+            if (MatchesAny(combined, EnergyKeywords))
             {
                 mood = "⚡ Энергия & Высокий Драйв";
                 desc = "Мощная ритмическая секция, выраженный суб-бас и динамика. Заряжает энергией и держит в тонусе.";
@@ -366,7 +354,7 @@ namespace PersikMusic.Services
                 tags.Add("⚡ Драйв");
                 tags.Add("🔥 Мощный бит");
             }
-            else if (ChillKeywords.Any(k => MatchesKeyword(combined, k)))
+            else if (MatchesAny(combined, ChillKeywords))
             {
                 mood = "🌙 Глубокий Чилл & Релакс";
                 desc = "Мягкое акустическое пространство, теплые средние частоты и успокаивающий темп.";
@@ -374,7 +362,7 @@ namespace PersikMusic.Services
                 tags.Add("🌙 Чилл");
                 tags.Add("🌿 Релакс");
             }
-            else if (CyberKeywords.Any(k => MatchesKeyword(combined, k)))
+            else if (MatchesAny(combined, CyberKeywords))
             {
                 mood = "🚀 Киберпанк & Синтвейв";
                 desc = "Аналоговые синтезаторы, футуристическая 3D-панорама и глубокий синтетический бас.";
@@ -419,24 +407,26 @@ namespace PersikMusic.Services
             };
         }
 
-        private static HashSet<string> GetKeywordsForSong(SongItem song)
+        private static bool MatchesAny(string text, string[] keywords)
         {
-            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            string combined = $"{song.Title} {song.Artist}".ToLowerInvariant();
+            foreach (string keyword in keywords)
+                if (MatchesKeyword(text, keyword)) return true;
+            return false;
+        }
 
-            foreach (var k in EnergyKeywords)
-            {
-                if (MatchesKeyword(combined, k)) set.Add("energy");
-            }
-            foreach (var k in ChillKeywords)
-            {
-                if (MatchesKeyword(combined, k)) set.Add("chill");
-            }
-            foreach (var k in CyberKeywords)
-            {
-                if (MatchesKeyword(combined, k)) set.Add("cyber");
-            }
-            return set;
+        // A category contributes at most once, even if several of its keywords match.
+        [Flags]
+        private enum Tags { None = 0, Energy = 1, Chill = 2, Cyber = 4, All = Energy | Chill | Cyber }
+
+        private static Tags GetKeywordsForSong(SongItem song, Tags wanted = Tags.All)
+        {
+            if (wanted == Tags.None) return Tags.None;
+            string combined = $"{song.Title} {song.Artist}".ToLowerInvariant();
+            Tags tags = Tags.None;
+            if ((wanted & Tags.Energy) != 0 && MatchesAny(combined, EnergyKeywords)) tags |= Tags.Energy;
+            if ((wanted & Tags.Chill) != 0 && MatchesAny(combined, ChillKeywords)) tags |= Tags.Chill;
+            if ((wanted & Tags.Cyber) != 0 && MatchesAny(combined, CyberKeywords)) tags |= Tags.Cyber;
+            return tags;
         }
 
         private sealed record SearchText(string OriginalTitle, string OriginalArtist, string Title,

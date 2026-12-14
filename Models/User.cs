@@ -1,13 +1,17 @@
-﻿using MongoDB.Bson;
+﻿#if !PERSIK_DESKTOP
+using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
+#endif
 using System.ComponentModel;
 
 namespace PersikMusic.Models
 {
     public class User : INotifyPropertyChanged
     {
+#if !PERSIK_DESKTOP
         [BsonId]
         [BsonRepresentation(BsonType.String)]
+#endif
         public Guid Id { get; set; }
 
         private string _username = string.Empty;

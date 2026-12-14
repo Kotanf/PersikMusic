@@ -72,6 +72,21 @@ namespace PersikMusic.Tests
         }
 
         [TestMethod]
+        public void SimilarityCountsEachSharedCategoryOnlyOnce()
+        {
+            var seed = new SongItem { Id = "seed", Title = "rock rain synth" };
+            var tracks = new[]
+            {
+                seed,
+                new SongItem { Id = "one", Title = "rock metal rock dance beat" },
+                new SongItem { Id = "two", Title = "rock rain" },
+                new SongItem { Id = "three", Title = "rock rain synth" }
+            };
+            var matches = new AiPlaylistService().FindSimilarTracks(seed, tracks, 2);
+            CollectionAssert.AreEqual(new[] { "three", "two" }, matches.Select(t => t.Id).ToArray());
+        }
+
+        [TestMethod]
         public void FindSimilarTracks_FindsMatchingArtistAndMoodForContinuousAutoplay()
         {
             var service = new AiPlaylistService();

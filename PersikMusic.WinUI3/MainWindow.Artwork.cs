@@ -1,4 +1,5 @@
 using System.Net.Http;
+using PersikMusic.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -10,7 +11,6 @@ namespace PersikMusic.WinUI3;
 
 public sealed partial class MainWindow
 {
-    private const int MaxArtworkBytes = 8 * 1024 * 1024;
     private static readonly HttpClient ArtworkHttp = new(new HttpClientHandler { AllowAutoRedirect = false })
     {
         Timeout = TimeSpan.FromSeconds(15)
@@ -40,13 +40,14 @@ public sealed partial class MainWindow
         var token = request.Token;
         try
         {
-            var image = new BitmapImage { DecodePixelWidth = 512 };
+            BitmapImage image;
             if (_localPaths.TryGetValue(track.Id, out var path))
             {
                 var file = await StorageFile.GetFileFromPathAsync(path).AsTask(token);
                 using var thumbnail = await file.GetThumbnailAsync(ThumbnailMode.MusicView, 512).AsTask(token);
                 if (thumbnail == null || thumbnail.Type != ThumbnailType.Image)
                     return;
+                image = new BitmapImage { DecodePixelWidth = 512 };
                 await image.SetSourceAsync(thumbnail).AsTask(token);
             }
             else
@@ -90,19 +91,11 @@ public sealed partial class MainWindow
             return null;
 
         using var response = await ArtworkHttp.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token);
-        if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxArtworkBytes)
+        if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > ArtworkBuffer.Limit)
             return null;
         await using var bytes = await response.Content.ReadAsStreamAsync(token);
-        using var buffer = new MemoryStream();
-        var block = new byte[32 * 1024];
-        int count;
-        while ((count = await bytes.ReadAsync(block.AsMemory(), token)) != 0)
-        {
-            if (buffer.Length + count > MaxArtworkBytes)
-                return null;
-            buffer.Write(block, 0, count);
-        }
-        buffer.Position = 0;
+        using var buffer = await ArtworkBuffer.ReadAsync(bytes, response.Content.Headers.ContentLength, token);
+        if (buffer == null) return null;
         var image = new BitmapImage { DecodePixelWidth = 512 };
         using var source = buffer.AsRandomAccessStream();
         await image.SetSourceAsync(source).AsTask(token);

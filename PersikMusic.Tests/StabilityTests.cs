@@ -10,6 +10,32 @@ namespace PersikMusic.Tests;
 public sealed class StabilityTests
 {
     [TestMethod]
+    public async Task ArtworkHandlesKnownAndUnknownLength()
+    {
+        byte[] data = new byte[70001];
+        new Random(42).NextBytes(data);
+        foreach (var length in new long?[] { null, data.Length })
+        {
+            using var input = new MemoryStream(data);
+            using var output = await ArtworkBuffer.ReadAsync(input, length, default);
+            Assert.IsNotNull(output);
+            Assert.AreEqual(0L, output.Position);
+            CollectionAssert.AreEqual(data, output.ToArray());
+        }
+    }
+
+    [TestMethod]
+    public async Task ArtworkRejectsTruncationAndOversize()
+    {
+        using var input = new MemoryStream(new byte[8]);
+        Assert.IsNull(await ArtworkBuffer.ReadAsync(input, ArtworkBuffer.Limit + 1, default));
+        Assert.AreEqual(0L, input.Position);
+        await Assert.ThrowsExactlyAsync<EndOfStreamException>(() => ArtworkBuffer.ReadAsync(input, 9, default));
+        using var oversized = new MemoryStream(new byte[ArtworkBuffer.Limit + 1]);
+        Assert.IsNull(await ArtworkBuffer.ReadAsync(oversized, null, default));
+    }
+
+    [TestMethod]
     public void StereoPeaksMatchScalarWithoutChangingSamples()
     {
         if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "PersikPeaks.dll")))
