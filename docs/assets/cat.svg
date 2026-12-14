@@ -1,10 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 540">
+<style>
+@media (prefers-reduced-motion:no-preference){
+  .equalizer rect{transform-box:fill-box;transform-origin:center;animation:beat 1.65s ease-in-out infinite}
+  .equalizer rect:nth-child(3n){animation-delay:-.45s;animation-duration:1.9s}
+  .equalizer rect:nth-child(3n+1){animation-delay:-1s}
+  .equalizer rect:nth-child(5n){animation-delay:-1.3s;animation-duration:2.1s}
+  @keyframes beat{0%,100%{transform:scaleY(.75)}30%{transform:scaleY(1.22)}55%{transform:scaleY(.56)}76%{transform:scaleY(1)}}
+  .grooves{transform-origin:270px 270px;animation:spin 19s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+}
+</style>
 <defs>
  <linearGradient id="disc" x2="1" y2="1"><stop stop-color="#181722"/><stop offset=".23" stop-color="#4a4852"/><stop offset=".42" stop-color="#201e28"/><stop offset=".65" stop-color="#111019"/><stop offset=".83" stop-color="#43424e"/><stop offset="1" stop-color="#17161e"/></linearGradient>
  <path id="arc" d="M75 270a195 195 0 0 1 390 0"/>
 </defs>
 <circle cx="270" cy="270" r="262" fill="url(#disc)" stroke="#14131a" stroke-width="4"/>
 <g fill="none" stroke="#08070e" opacity=".58"><circle cx="270" cy="270" r="218"/><circle cx="270" cy="270" r="222"/><circle cx="270" cy="270" r="226"/><circle cx="270" cy="270" r="230"/><circle cx="270" cy="270" r="234"/><circle cx="270" cy="270" r="238"/><circle cx="270" cy="270" r="242"/><circle cx="270" cy="270" r="246"/><circle cx="270" cy="270" r="250"/><circle cx="270" cy="270" r="254"/><circle cx="270" cy="270" r="258"/></g>
+<g class="grooves" fill="none" stroke="#fff3db" stroke-linecap="round" opacity=".27">
+  <circle cx="270" cy="270" r="248" stroke-dasharray="65 714.1" stroke-width="2"/>
+  <circle cx="270" cy="270" r="239" stroke-dasharray="91 659.8" stroke-dashoffset="38"/>
+  <circle cx="270" cy="270" r="230" stroke-dasharray="32 690.6" stroke-dashoffset="13" stroke-width="2"/>
+</g>
 <text fill="#fff3db" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700" letter-spacing="4"><textPath href="#arc" startOffset="50%" text-anchor="middle">★　ПЕРСИК МУЗЫКА　★</textPath></text>
 <circle cx="270" cy="270" r="173" fill="#ff8451"/>
 <g stroke="#191721" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
@@ -18,4 +34,4 @@
 <path d="M180 302L126 317M183 321L140 346M360 302L414 317M357 321L400 346" stroke-width="6"/>
 </g>
 <g fill="#ffad85"><ellipse cx="211" cy="309" rx="17" ry="9"/><ellipse cx="329" cy="309" rx="17" ry="9"/></g>
-<g fill="#e6dfff"><rect x="160" y="435.76" width="4" height="8" rx="2"/><rect x="169" y="437.09" width="4" height="15" rx="2"/><rect x="178" y="439.0" width="4" height="20" rx="2"/><rect x="187" y="448.99" width="4" height="8" rx="2"/><rect x="196" y="448.56" width="4" height="16" rx="2"/><rect x="205" y="444.71" width="4" height="30" rx="2"/><rect x="214" y="453.44" width="4" height="18" rx="2"/><rect x="223" y="460.75" width="4" height="8" rx="2"/><rect x="232" y="459.14" width="4" height="15" rx="2"/><rect x="241" y="456.11" width="4" height="24" rx="2"/><rect x="250" y="453.16" width="4" height="32" rx="2"/><rect x="259" y="462.79" width="4" height="14" rx="2"/><rect x="268" y="465.5" width="4" height="9" rx="2"/><rect x="277" y="457.79" width="4" height="24" rx="2"/><rect x="286" y="460.16" width="4" height="18" rx="2"/><rect x="295" y="451.11" width="4" height="34" rx="2"/><rect x="304" y="461.14" width="4" height="11" rx="2"/><rect x="313" y="461.25" width="4" height="7" rx="2"/><rect x="322" y="453.94" width="4" height="17" rx="2"/><rect x="331" y="446.71" width="4" height="26" rx="2"/><rect x="340" y="450.56" width="4" height="12" rx="2"/><rect x="349" y="448.99" width="4" height="8" rx="2"/><rect x="358" y="440.0" width="4" height="18" rx="2"/><rect x="367" y="438.59" width="4" height="12" rx="2"/><rect x="376" y="436.26" width="4" height="7" rx="2"/></g></svg>
+<g class="equalizer" fill="#e6dfff"><rect x="160" y="435.76" width="4" height="8" rx="2"/><rect x="169" y="437.09" width="4" height="15" rx="2"/><rect x="178" y="439.0" width="4" height="20" rx="2"/><rect x="187" y="448.99" width="4" height="8" rx="2"/><rect x="196" y="448.56" width="4" height="16" rx="2"/><rect x="205" y="444.71" width="4" height="30" rx="2"/><rect x="214" y="453.44" width="4" height="18" rx="2"/><rect x="223" y="460.75" width="4" height="8" rx="2"/><rect x="232" y="459.14" width="4" height="15" rx="2"/><rect x="241" y="456.11" width="4" height="24" rx="2"/><rect x="250" y="453.16" width="4" height="32" rx="2"/><rect x="259" y="462.79" width="4" height="14" rx="2"/><rect x="268" y="465.5" width="4" height="9" rx="2"/><rect x="277" y="457.79" width="4" height="24" rx="2"/><rect x="286" y="460.16" width="4" height="18" rx="2"/><rect x="295" y="451.11" width="4" height="34" rx="2"/><rect x="304" y="461.14" width="4" height="11" rx="2"/><rect x="313" y="461.25" width="4" height="7" rx="2"/><rect x="322" y="453.94" width="4" height="17" rx="2"/><rect x="331" y="446.71" width="4" height="26" rx="2"/><rect x="340" y="450.56" width="4" height="12" rx="2"/><rect x="349" y="448.99" width="4" height="8" rx="2"/><rect x="358" y="440.0" width="4" height="18" rx="2"/><rect x="367" y="438.59" width="4" height="12" rx="2"/><rect x="376" y="436.26" width="4" height="7" rx="2"/></g></svg>

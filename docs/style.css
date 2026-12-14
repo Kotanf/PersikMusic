@@ -20,15 +20,14 @@ h1{font-size:clamp(72px,8.5vw,120px);line-height:.95;margin:25px 0}
 h1 span{color:#f35e25}
 p{color:#524951;max-width:45ch}
 .copy p{font-size:clamp(18px,1.52vw,22px);max-width:39ch}
-.download{background:var(--ink);color:white;width:fit-content;margin:30px 0 12px;padding:18px 26px;border-radius:15px;font-weight:600;transition:transform .2s}
-.download:hover{transform:translateY(-3px);background:#352c44;text-decoration:none}
+.download{background:var(--ink);color:white;width:fit-content;margin:30px 0 12px;padding:18px 26px;border-radius:15px;font-weight:600}
+.download:hover{background:#352c44;text-decoration:none}
 small{display:block;color:#655968;padding-left:4px}
 small a{margin-left:12px}
 .cover{position:relative;isolation:isolate}
 .cover img{display:block;width:100%;height:auto;transform:rotate(8deg);filter:drop-shadow(6px 18px 0 #e7dacc)}
 .cover i{font:normal clamp(58px,7vw,100px)/1 Arial;position:absolute;top:3%;left:0;color:var(--orange)}
 .cover i+i{top:78%;left:88%;color:#9575e8;font-size:clamp(42px,5vw,74px)}
-@media(prefers-reduced-motion:no-preference){.cover img{animation:sway 7s ease-in-out infinite alternate}@keyframes sway{to{transform:rotate(-5deg)}}}
 .features{border-radius:34px;background:var(--ink);padding:6% 5%;align-items:start;gap:6%;color:var(--paper)}
 .features p{color:#ded6e6}
 .eyebrow{font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.14em}
@@ -61,4 +60,89 @@ h1{font-size:clamp(60px,16vw,96px);margin:18px 0}
 .features{padding:40px 6%;border-radius:24px}
 #start{padding:60px 0}
 details p{padding-left:0}
+}
+
+/* Motion is optional. Every page remains readable without animation support. */
+@media screen and (prefers-reduced-motion:no-preference){
+  :root{--ease:cubic-bezier(.2,.72,.24,1);scroll-behavior:smooth}
+  @keyframes arrive{
+    from{opacity:0;translate:0 16px}
+    to{opacity:1;translate:0 0}
+  }
+  @keyframes cue{
+    from{opacity:0;transform:rotate(-15deg) scale(.93)}
+    to{opacity:1;transform:rotate(0) scale(1)}
+  }
+  @keyframes sway{to{transform:rotate(-5deg)}}
+  @keyframes twinkle{
+    0%,100%{transform:scale(.88) rotate(-8deg)}
+    52%{transform:scale(1.07) rotate(8deg)}
+  }
+  @keyframes tap{
+    30%{transform:translateY(-5px) rotate(-12deg)}
+    66%{transform:translateY(0) rotate(6deg)}
+  }
+  @keyframes highlight{
+    from{background-color:#ffcb985e}
+    to{background-color:transparent}
+  }
+  .copy>*,.legal main>.eyebrow,.legal main>h1,.legal .intro,.legal main>nav{
+    animation:arrive .58s var(--ease) backwards
+  }
+  .copy h1,.legal main>h1{animation-delay:55ms}
+  .copy p,.legal .intro{animation-delay:105ms}
+  .copy .download,.legal main>nav{animation-delay:150ms}
+  .copy small{animation-delay:195ms}
+  .cover{animation:cue .95s var(--ease) backwards}
+  .cover img{animation:sway 7s ease-in-out infinite alternate}
+  .cover i{animation:twinkle 4.8s ease-in-out infinite;line-height:1}
+  .cover i+i{animation-delay:-2.1s;animation-duration:5.6s}
+  .download{transition:transform .28s var(--ease),box-shadow .28s var(--ease),background-color .28s}
+  .download:active{transform:scale(.975)}
+  .brand:is(:hover,:focus-visible) span{animation:tap .55s var(--ease)}
+  header nav a,footer a,.legal header>a:last-child{
+    background:linear-gradient(var(--orange),var(--orange)) left bottom / 0 2px no-repeat;
+    text-decoration:none;transition:background-size .28s var(--ease)
+  }
+  header nav a:is(:hover,:focus-visible),footer a:is(:hover,:focus-visible),.legal header>a:last-child:is(:hover,:focus-visible){
+    background-size:100% 2px;text-decoration:none
+  }
+  summary,summary em,.legal aside a,.legal main>nav a{
+    transition:color .22s,background-color .22s,transform .28s var(--ease)
+  }
+  summary::after{transition:transform .32s var(--ease);line-height:1}
+  details[open] summary::after{content:"+";transform:rotate(45deg)}
+  details[open] summary{color:#ffcbab}
+  @supports (interpolate-size:allow-keywords) and selector(details::details-content){
+    .tracks{interpolate-size:allow-keywords}
+    details::details-content{
+      overflow:clip;block-size:0;opacity:0;
+      transition:block-size .38s var(--ease),opacity .24s,content-visibility .38s allow-discrete
+    }
+    details[open]::details-content{block-size:auto;opacity:1}
+  }
+  .legal section:target h2{animation:highlight 1.45s ease-out}
+  .legal aside a{border-radius:8px}
+  @media (hover:hover){
+    .download:hover{transform:translateY(-3px);box-shadow:0 8px 0 #ff8047}
+    .download:active{transform:translateY(1px);box-shadow:0 3px 0 #ff8047}
+    summary:hover em{transform:translateX(4px)}
+    .legal aside a:hover{background:#ffffff80;transform:translateX(3px)}
+    .legal main>nav a:not([aria-current]):hover{background:#e8dcff}
+  }
+  @supports (animation-timeline:view()) and (animation-range:entry 0% entry-crossing 78px){
+    .features>div,#start>h2,#start li,.legal article section:not(:target),.references{
+      animation:arrive linear both;
+      animation-timeline:view();
+      animation-range:entry 0% entry-crossing 78px
+    }
+    #start li:nth-child(2){animation-range-end:entry-crossing 104px}
+    #start li:nth-child(3){animation-range-end:entry-crossing 130px}
+    .legal article section:not(:target){animation-range-end:entry-crossing 50px}
+    .legal article section:focus-within,#start li:focus-within,.features>div:focus-within,.references:focus-within{animation:none}
+  }
+  @view-transition{navigation:auto}
+  .legal main>nav a[aria-current]{view-transition-name:active-document}
+  ::view-transition-group(active-document){animation-duration:.32s;animation-timing-function:var(--ease)}
+  ::view-transition-old(root),::view-transition-new(root){animation-duration:.2s}
 }
