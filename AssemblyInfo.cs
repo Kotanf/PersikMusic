@@ -18,6 +18,6 @@ using System.Windows;
 [assembly: DefaultDllImportSearchPaths(
     DllImportSearchPath.System32 |
     DllImportSearchPath.UserDirectories)]
-[assembly: AssemblyVersion("10.0.1009.0")]
-[assembly: AssemblyFileVersion("10.0.1009.0")]
-[assembly: AssemblyInformationalVersion("10.0.1009 LTSC")]
+[assembly: AssemblyVersion("10.0.1009.1")]
+[assembly: AssemblyFileVersion("10.0.1009.1")]
+[assembly: AssemblyInformationalVersion("10.0.1009.1 LTSC")]

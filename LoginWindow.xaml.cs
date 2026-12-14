@@ -310,7 +310,7 @@ namespace PersikMusic
 
             try
             {
-                User? user = await _db.LoginAsync(username, password);
+                User? user = await Task.Run(() => _db.LoginAsync(username, password));
 
                 if (user == null)
                 {
@@ -323,7 +323,7 @@ namespace PersikMusic
 
                 if (RememberMeCheck.IsChecked == true)
                 {
-                    SessionService.SaveSession(user.Username, _db.AccessToken ?? "persik-token");
+                    SessionService.SaveSession(user.Username, _db.AccessToken ?? string.Empty);
                 }
 
                 await Task.Delay(250);
@@ -363,7 +363,7 @@ namespace PersikMusic
                     : (!string.IsNullOrWhiteSpace(Environment.UserName) ? Environment.UserName : "Persik");
 
                 User user = await _db.GetOrCreateDefaultUserAsync(username);
-                SessionService.SaveSession(user.Username, _db.AccessToken ?? "persik-token");
+                SessionService.SaveSession(user.Username, _db.AccessToken ?? string.Empty);
 
                 ShowStatus("Вход выполнен ✓", isSuccess: true);
                 await Task.Delay(200);
@@ -419,7 +419,7 @@ namespace PersikMusic
 
             try
             {
-                User? user = await _db.RegisterAsync(username, password);
+                User? user = await Task.Run(() => _db.RegisterAsync(username, password));
                 if (user == null)
                 {
                     ShowStatus("Пользователь с таким именем уже существует", isError: true);
@@ -428,7 +428,7 @@ namespace PersikMusic
                 }
 
                 ShowStatus("Профиль успешно создан ✓ Запуск…", isSuccess: true);
-                SessionService.SaveSession(user.Username, _db.AccessToken ?? "persik-token");
+                SessionService.SaveSession(user.Username, _db.AccessToken ?? string.Empty);
 
                 await Task.Delay(300);
                 LaunchMainWindow(user);

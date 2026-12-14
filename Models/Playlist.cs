@@ -9,6 +9,7 @@ namespace PersikMusic.Models
         [BsonRepresentation(BsonType.String)]
         public Guid Id { get; set; }
 
+        public string? Artwork { get; set; }
         public string Name { get; set; } = string.Empty;
 
         [BsonRepresentation(BsonType.String)]

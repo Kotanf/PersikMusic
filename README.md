@@ -1,8 +1,8 @@
-# Персик Музыка 10.0.1009 LTSC
+# Персик Музыка 10.0.1009.1 LTSC
 
 **Это устаревшая версия на WPF. Она будет получать обновления реже основной версии.** Ветка предназначена для пользователей, которым нужен прежний интерфейс.
 
-[Перейти на новую версию для Windows 11](https://github.com/Kotanf/PersikMusic/releases/tag/v10.0.1010.3) · [Скачать LTSC](https://github.com/Kotanf/PersikMusic/releases/tag/v10.0.1009-ltsc)
+[Перейти на новую версию для Windows 11](https://github.com/Kotanf/PersikMusic/releases/latest) · [Скачать LTSC](https://github.com/Kotanf/PersikMusic/releases/tag/v10.0.1009-ltsc)
 
 Распакуйте ZIP в отдельную папку и запустите `PersikMusic.exe`. Системные требования и настройка облака описаны в [инструкции](GETTING_STARTED.md).
 

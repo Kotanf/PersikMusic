@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Draft version (for example 10.0.1009)'
+        description: 'Draft version (for example 10.0.1009.1)'
         required: true
         type: string
 
@@ -30,7 +30,7 @@ jobs:
         shell: pwsh
         run: |
           $expected = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
-          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$' -or $env:VERSION -ne $expected) { throw "Version mismatch" }
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+\.\d+$' -or $env:VERSION -ne $expected) { throw "Version mismatch" }
           if ((Get-Content appsettings.json -Raw).Trim() -ne '{}') { throw "Client configuration must be empty" }
       - run: dotnet build PersikMusic.slnx -c Release
       - run: dotnet test PersikMusic.Tests -c Release --no-build
@@ -41,7 +41,7 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP $name
           dotnet publish PersikMusic.csproj -c Release -r win-x64 -o $out --no-restore -p:DebugType=None -p:DebugSymbols=false
           if ($LASTEXITCODE -ne 0) { throw "Publish failed" }
-          if ((Get-Item "$out/PersikMusic.exe").VersionInfo.FileVersion -ne "$env:VERSION.0") { throw "Incorrect binary version" }
+          if ((Get-Item "$out/PersikMusic.exe").VersionInfo.FileVersion -ne $env:VERSION) { throw "Incorrect binary version" }
           if (!(Test-Path "$out/PresentationFramework.dll")) { throw "Missing WPF runtime" }
           if ((Get-Content "$out/appsettings.json" -Raw).Trim() -ne '{}') { throw "Unexpected configuration" }
           $zip = "$out.zip"
