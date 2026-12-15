@@ -150,7 +150,7 @@ namespace PersikMusic.Services
 
         public PersikHiFiEngine? HiFiEngine => _hifiEngine;
 
-        public string ActiveDspPreset { get; private set; } = "atmos";
+        public string ActiveDspPreset { get; private set; } = "off";
 
         public (float Left, float Right) GetCurrentPeaks() => _hifiEngine?.GetCurrentPeaks() ?? (0f, 0f);
 
@@ -162,7 +162,9 @@ namespace PersikMusic.Services
 
         private void ApplyPresetLocked(string preset)
         {
-            ActiveDspPreset = preset.ToLowerInvariant();
+            string requested = preset.ToLowerInvariant();
+            ActiveDspPreset = HeadphoneProfile.IsHeadphoneMode(requested) ||
+                requested is "atmos" or "spatial" or "edifier" or "xm6" or "xm6pf" ? requested : "off";
             bool headphones = HeadphoneProfile.IsHeadphoneMode(ActiveDspPreset);
             ActiveHeadphones = headphones
                 ? HeadphoneProfile.ForOutput(ActiveDspPreset, PlayingDeviceName ?? SelectedDeviceName)
@@ -173,7 +175,13 @@ namespace PersikMusic.Services
                 profile.Apply(_hifiEngine);
                 return;
             }
-            _hifiEngine.InputGainDb = 0;
+            // Reserve headroom before bass and spatial processing, never in direct stereo.
+            _hifiEngine.InputGainDb = ActiveDspPreset switch
+            {
+                "edifier" or "xm6" or "xm6pf" => -3f,
+                "atmos" or "spatial" => -2.5f,
+                _ => 0
+            };
             switch (ActiveDspPreset)
             {
                 case "edifier":
@@ -213,37 +221,6 @@ namespace PersikMusic.Services
                     _hifiEngine.EnableLeveller = true; // Защитный лимитер против перегруза
                     _hifiEngine.Mode = PersikHiFiEngine.BypassMode.SoftLossless;
                     break;
-                case "bass":
-                    _hifiEngine.EnableDolbyAtmos = false;
-                    _hifiEngine.AtmosSpatializer.EnableDeSibilance = false;
-                    _hifiEngine.AtmosSpatializer.EnableSatellitePresence = false;
-                    _hifiEngine.AtmosSpatializer.EnableSubsonicProtection = false;
-                    _hifiEngine.BassShelfDb = 4.5f;   // Клубный глубокий панч без клиппинга
-                    _hifiEngine.StereoWidth = 1.05f;
-                    _hifiEngine.EnableLeveller = true; // Защитный лимитер против перегруза
-                    _hifiEngine.Mode = PersikHiFiEngine.BypassMode.SoftLossless;
-                    break;
-                case "soundstage":
-                    _hifiEngine.EnableDolbyAtmos = false;
-                    _hifiEngine.AtmosSpatializer.EnableDeSibilance = false;
-                    _hifiEngine.AtmosSpatializer.EnableSatellitePresence = false;
-                    _hifiEngine.AtmosSpatializer.EnableSubsonicProtection = false;
-                    _hifiEngine.BassShelfDb = 1.5f;   // Широкая сцена 130%
-                    _hifiEngine.StereoWidth = 1.30f;
-                    _hifiEngine.EnableLeveller = true; // Защитный лимитер против перегруза
-                    _hifiEngine.Mode = PersikHiFiEngine.BypassMode.SoftLossless;
-                    break;
-                case "vocal":
-                    _hifiEngine.EnableDolbyAtmos = false;
-                    _hifiEngine.AtmosSpatializer.EnableDeSibilance = false;
-                    _hifiEngine.AtmosSpatializer.EnableSatellitePresence = false;
-                    _hifiEngine.AtmosSpatializer.EnableSubsonicProtection = false;
-                    _hifiEngine.BassShelfDb = 0.5f;
-                    _hifiEngine.StereoWidth = 1.15f;
-                    _hifiEngine.EnableLeveller = true; // Защитный лимитер против перегруза
-                    _hifiEngine.Mode = PersikHiFiEngine.BypassMode.SoftLossless;
-                    break;
-                case "bitperfect":
                 default:
                     if (!headphones) ActiveDspPreset = "bitperfect";
                     _hifiEngine.EnableDolbyAtmos = false;

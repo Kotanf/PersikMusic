@@ -172,6 +172,38 @@ namespace PersikMusic.Tests
         }
 
         [TestMethod]
+        public void RampHasSoftEdgesAndContinuesFromItsCurrentGain()
+        {
+            var ramp = new GainRamp(0);
+            ramp.MoveTo(1, 100);
+            float[] samples = Enumerable.Repeat(1f, 100).ToArray();
+            ramp.Apply(samples, 2);
+            Assert.IsTrue(samples[0] > 0 && samples[0] < .001f);
+            Assert.AreEqual(.5f, samples[^1], .00001f);
+            ramp.MoveTo(0, 100);
+            Array.Fill(samples, 1f);
+            ramp.Apply(samples, 2);
+            Assert.IsTrue(samples[0] > .499f && samples[0] <= .5f);
+            Array.Fill(samples, 1f);
+            ramp.Apply(samples, 2);
+            Assert.AreEqual(0f, samples[^1]);
+            Assert.IsTrue(samples[^3] < .001f);
+        }
+
+        [TestMethod]
+        public void RemovedPresetsFallBackToDryAudio()
+        {
+            using var audio = new Services.PersikMusicService(enableDirectStorage: false);
+            foreach (string old in new[] { "bass", "soundstage", "vocal" })
+            {
+                audio.ApplyDspPreset("atmos");
+                audio.ApplyDspPreset(old);
+                Assert.AreEqual("off", audio.ActiveDspPreset);
+                Assert.IsNull(audio.ActiveHeadphones);
+            }
+        }
+
+        [TestMethod]
         public void TransitionPreservesStereoBalanceAndCombinedGain()
         {
             var first = new TransitionProvider(new ConstantTone());

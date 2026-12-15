@@ -11,16 +11,14 @@ internal sealed class TransitionProvider(ISampleProvider source) : ISampleProvid
     internal static bool IsDue(double duration, double remaining, double seconds) =>
         duration >= 6 && remaining > 0 && remaining <= Math.Min(duration / 2, ClampDuration(seconds) + .3);
 
-    private float _gain = 1;
-    private int _remaining;
+    private GainRamp _ramp = new(1f);
     private int _fadeOut;
-    private float _target = 1;
     public WaveFormat WaveFormat => source.WaveFormat;
 
     public void StartSilent(int frames)
     {
-        _gain = 0;
-        _remaining = Math.Max(1, frames);
+        _ramp = new GainRamp(0);
+        _ramp.MoveTo(1, frames);
     }
 
     public void FadeOut(int frames) => Volatile.Write(ref _fadeOut, Math.Max(1, frames));
@@ -29,18 +27,8 @@ internal sealed class TransitionProvider(ISampleProvider source) : ISampleProvid
     {
         int count = source.Read(samples);
         int request = Interlocked.Exchange(ref _fadeOut, 0);
-        if (request > 0) { _target = 0; _remaining = request; }
-        if (_remaining == 0 && _gain == 1) return count;
-        int channels = WaveFormat.Channels;
-        for (int i = 0; i < count; i += channels)
-        {
-            if (_remaining > 0)
-            {
-                _gain += (_target - _gain) / _remaining;
-                if (--_remaining == 0) _gain = _target;
-            }
-            for (int c = i; c < Math.Min(count, i + channels); c++) samples[c] *= _gain;
-        }
+        if (request > 0) _ramp.MoveTo(0, request);
+        _ramp.Apply(samples[..count], WaveFormat.Channels);
         return count;
     }
 }

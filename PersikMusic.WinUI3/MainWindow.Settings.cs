@@ -151,6 +151,14 @@ public sealed partial class MainWindow
         HeadphoneDetails.Text = $"{output ?? "Выход Windows"}\n{info}";
     }
 
+    private void OpenAudioMenu(object sender, RoutedEventArgs args)
+    {
+        SetSheet(false, false);
+        Navigation.SelectedItem = Navigation.SettingsItem;
+        AudioMenu.IsExpanded = true;
+        Settings.ChangeView(null, 0, null, true);
+    }
+
     private void AudioSettingsChanged(object sender, RoutedEventArgs args)
     {
         if (!_ready || _loadingDevices || _audio is not { } audio)

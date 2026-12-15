@@ -76,6 +76,7 @@ public sealed partial class MainWindow : Window
             .FirstOrDefault(item => Equals(item.Tag, _settings.Theme)) ?? ThemePicker.Items[0];
         PresetPicker.SelectedItem = PresetPicker.Items.OfType<ComboBoxItem>()
             .FirstOrDefault(item => Equals(item.Tag, _settings.DspPreset)) ?? PresetPicker.Items[0];
+        _settings.DspPreset = (PresetPicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "off";
         Closed += OnClosed;
         Root.Loaded += StartAsync;
         _searchDelay.Tick += (_, _) =>

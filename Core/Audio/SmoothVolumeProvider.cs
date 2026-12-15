@@ -2,11 +2,11 @@ using NAudio.Wave;
 
 namespace PersikMusic.Core.Audio;
 
-// Apply a 10 ms linear ramp per frame, even when a read ends mid-ramp.
+// Apply a 10 ms smooth ramp per frame, even when a read ends mid-ramp.
 internal sealed class SmoothVolumeProvider(ISampleProvider source) : ISampleProvider
 {
-    private float _requested = 1, _target = 1, _gain = 1;
-    private int _remaining;
+    private float _requested = 1;
+    private GainRamp _ramp = new(1);
     private bool _initialized;
     public WaveFormat WaveFormat => source.WaveFormat;
     public float Volume
@@ -22,27 +22,13 @@ internal sealed class SmoothVolumeProvider(ISampleProvider source) : ISampleProv
         float requested = Volume;
         if (!_initialized)
         {
-            _gain = _target = requested;
+            _ramp = new GainRamp(requested);
             _initialized = true;
         }
-        else if (requested != _target)
-        {
-            _target = requested;
-            _remaining = Math.Max(1, WaveFormat.SampleRate / 100);
-        }
+        else if (requested != _ramp.Target)
+            _ramp.MoveTo(requested, WaveFormat.SampleRate / 100);
 
-        int channels = WaveFormat.Channels;
-        int i = 0;
-        while (_remaining > 0 && i < count)
-        {
-            _gain += (_target - _gain) / _remaining;
-            if (--_remaining == 0) _gain = _target;
-            int end = Math.Min(i + channels, count);
-            while (i < end) samples[i++] *= _gain;
-        }
-        if (_gain == 0) samples[i..count].Clear();
-        else if (_gain != 1)
-            for (; i < count; i++) samples[i] *= _gain;
+        _ramp.Apply(samples[..count], WaveFormat.Channels);
         return count;
     }
 }
