@@ -8,8 +8,9 @@ namespace PersikMusic.WinUI3;
 
 internal sealed class TeamCloudClient
 {
-    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
+    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
     {
+        MaxResponseContentBufferSize = 16 * 1024 * 1024,
         Timeout = TimeSpan.FromSeconds(30)
     };
     private readonly Uri _baseUrl;

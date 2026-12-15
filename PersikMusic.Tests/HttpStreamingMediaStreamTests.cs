@@ -16,6 +16,8 @@ namespace PersikMusic.Tests
         private sealed class MockHttpHandler : HttpMessageHandler
         {
             private readonly byte[] _payload;
+            public bool ReplaceObject;
+            public bool ReceivedCondition;
             private readonly bool _shiftInitialRange;
 
             public MockHttpHandler(byte[] payload, bool shiftInitialRange = false)
@@ -48,6 +50,8 @@ namespace PersikMusic.Tests
                     byte[] slice = new byte[length];
                     Buffer.BlockCopy(_payload, (int)from, slice, 0, length);
 
+                    ReceivedCondition = request.Headers.IfMatch.Any(t => t.Tag == "\"a\"");
+                    response.Headers.ETag = new(ReplaceObject ? "\"b\"" : "\"a\"");
                     response.StatusCode = HttpStatusCode.PartialContent;
                     response.Content = new ByteArrayContent(slice);
                     response.Content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(from, to, _payload.Length);
@@ -59,6 +63,71 @@ namespace PersikMusic.Tests
 
                 return Task.FromResult(response);
             }
+        }
+
+        [TestMethod]
+        public async Task SmallStartupBlockSupportsSeekingAcrossBothBlockSizes()
+        {
+            var bytes = new byte[6 * 1024 * 1024 + 19];
+            new Random(7).NextBytes(bytes);
+            using var client = new HttpClient(new MockHttpHandler(bytes));
+            using var stream = await HttpStreamingMediaStream.CreateAsync(() => "https://audio.example/music", client);
+            Assert.AreEqual(128 * 1024L, stream.BufferedBytes);
+            var buffer = new byte[256];
+            foreach (int pos in new[] { 131071, 655350, bytes.Length - 20, 0, 131072, 655360 })
+            {
+                stream.Position = pos;
+                int n = stream.Read(buffer);
+                Assert.AreEqual(Math.Min(buffer.Length, bytes.Length - pos), n);
+                Assert.IsTrue(bytes.AsSpan(pos, n).SequenceEqual(buffer.AsSpan(0, n)));
+            }
+        }
+
+        [TestMethod]
+        public async Task RejectsReplacementEvenIfServerIgnoresIfMatch()
+        {
+            var handler = new MockHttpHandler(new byte[500000]);
+            using var client = new HttpClient(handler);
+            using var stream = await HttpStreamingMediaStream.CreateAsync(() => "https://audio.example/music", client);
+            handler.ReplaceObject = true;
+            stream.Position = 200000;
+            Assert.ThrowsExactly<InvalidDataException>(() => stream.ReadByte());
+            Assert.IsTrue(handler.ReceivedCondition);
+        }
+
+        [TestMethod]
+        public void PeakGuardLimitsFirstFrameAndSustainedPeaks()
+        {
+            var guard = new Core.TruePeakSafetyNet(2, 48000);
+            float[] data = Enumerable.Repeat(2f, 9600).ToArray();
+            guard.Process(data, 0, 4800, .9f);
+            Assert.IsTrue(data.All(x => x > 0 && x <= .900001f));
+        }
+
+        private sealed class Peaks : NAudio.Wave.ISampleProvider
+        {
+            public NAudio.Wave.WaveFormat WaveFormat { get; } = NAudio.Wave.WaveFormat.CreateIeeeFloatWaveFormat(48000, 2);
+            public int Read(Span<float> samples)
+            {
+                samples.Fill(.5f);
+                samples[0] = 2;
+                samples[1] = -1;
+                samples[2] = float.NaN;
+                samples[3] = float.PositiveInfinity;
+                return samples.Length;
+            }
+        }
+
+        [TestMethod]
+        public void DirectOutputLinksChannelsAndRecoversAfterOverload()
+        {
+            var provider = new SmoothVolumeProvider(new Peaks());
+            var samples = new float[96000];
+            provider.Read(samples);
+            Assert.IsTrue(samples.All(x => MathF.Abs(x) <= .892f));
+            Assert.AreEqual(.89125f, samples[0], .00001f);
+            Assert.AreEqual(samples[0], -2 * samples[1]);
+            Assert.AreEqual(.5f, samples[^1], .0001f);
         }
 
         [TestMethod]

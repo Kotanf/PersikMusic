@@ -865,20 +865,20 @@ namespace PersikMusic.Core
                     _hist[c, 0] = _hist[c, 1];
                     _hist[c, 1] = _hist[c, 2];
                     _hist[c, 2] = _hist[c, 3];
+                    if (!float.IsFinite(buffer[idx + c])) buffer[idx + c] = 0f;
                     _hist[c, 3] = buffer[idx + c];
                 }
 
-                // Wait for 3 real samples before estimating an inter-sample
-                // peak. The current frame is still emitted unchanged; it must
-                // never be replaced by an older history frame.
-                if (_primed < 3) { _primed++; continue; }
+                // Raw peaks must be limited even before interpolation has enough history.
+                bool interpolate = _primed >= 3;
+                if (!interpolate) _primed++;
 
                 // Find worst-case inter-sample peak across all channels at 8× density
                 float maxPeak = 0f;
                 for (int c = 0; c < _channels; c++)
                 {
-                    float p = CubicHermitePeak8x(
-                        _hist[c, 0], _hist[c, 1], _hist[c, 2], _hist[c, 3]);
+                    float p = interpolate ? CubicHermitePeak8x(
+                        _hist[c, 0], _hist[c, 1], _hist[c, 2], _hist[c, 3]) : 0f;
                     float raw = MathF.Abs(_hist[c, 3]);
                     if (raw > p) p = raw;
                     if (p > maxPeak) maxPeak = p;
@@ -897,7 +897,7 @@ namespace PersikMusic.Core
                 {
                     float deficit = 1f - _gainEnv;
                     deficit *= _releaseCoeff;
-                    _gainEnv = deficit < 1e-6f ? 1f : 1f - deficit;
+                    _gainEnv = MathF.Min(targetGain, deficit < 1e-6f ? 1f : 1f - deficit);
                 }
 
                 // Apply the safety gain to the current frame. The previous
@@ -905,7 +905,7 @@ namespace PersikMusic.Core
                 // slot, which reordered samples and duplicated a frame after
                 // priming. This net intentionally adds no further latency;
                 // the main leveller already owns the engine's look-ahead.
-                if (_gainEnv < 1f - 1e-7f)
+                if (_gainEnv < 1f)
                     for (int c = 0; c < _channels; c++)
                         buffer[idx + c] *= _gainEnv;
             }

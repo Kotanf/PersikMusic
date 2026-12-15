@@ -30,6 +30,11 @@ namespace PersikMusic.Core.Audio
         private readonly HttpClient _httpClient;
         private readonly bool _disposeHttpClient;
         private readonly int _chunkSize;
+        private const int StartupBytes = 128 * 1024;
+        private int FirstSize => Math.Min(StartupBytes, _chunkSize);
+        private EntityTagHeaderValue? _validator;
+        private long ChunkAt(long pos) => pos < FirstSize ? 0 : 1 + (pos - FirstSize) / _chunkSize;
+        private long ChunkStart(long index) => index == 0 ? 0 : FirstSize + (index - 1) * _chunkSize;
         private byte[]? _fullData; // если сервер не поддерживает Range — весь файл в памяти
         private readonly object _lock = new();
         private readonly CancellationTokenSource _cts = new();
@@ -117,7 +122,9 @@ namespace PersikMusic.Core.Audio
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
                 uri.UserInfo.Length != 0 || uri.Fragment.Length != 0)
                 throw new UnauthorizedAccessException("Недопустимый адрес аудиопотока.");
-            return new HttpRequestMessage(HttpMethod.Get, uri);
+            var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            request.Headers.AcceptEncoding.ParseAdd("identity");
+            return request;
         }
 
         public static async Task<HttpStreamingMediaStream> CreateAsync(
@@ -140,31 +147,37 @@ namespace PersikMusic.Core.Audio
             {
                 string url = await urlProvider(cancellationToken).ConfigureAwait(false);
                 using var req = CreateRangeRequest(url);
-                // Ровно один блок: размер первого блока ДОЛЖЕН совпадать с chunkSize,
-                // иначе Read() принял бы короткий блок за конец файла.
-                req.Headers.Range = new RangeHeaderValue(0, chunkSize - 1);
-
+                int firstSize = Math.Min(StartupBytes, chunkSize);
+                req.Headers.Range = new RangeHeaderValue(0, firstSize - 1);
                 using var resp = await httpClient.SendAsync(
                     req, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
                 resp.EnsureSuccessStatusCode();
 
-                int limit = resp.StatusCode == HttpStatusCode.PartialContent ? chunkSize : MaxUnseekableBytes;
-                byte[] data = await ReadLimitedAsync(resp.Content, limit, cancellationToken).ConfigureAwait(false);
-
+                if (resp.Content.Headers.ContentEncoding.Any(e => !e.Equals("identity", StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidDataException("Unexpected audio content encoding.");
+                byte[] data;
                 if (resp.StatusCode == HttpStatusCode.PartialContent)
                 {
                     var range = resp.Content.Headers.ContentRange;
                     if (range == null || !range.Unit.Equals("bytes", StringComparison.OrdinalIgnoreCase) ||
                         range.Length is not long total || total <= 0 || range.From != 0 ||
-                        range.To != Math.Min(total, chunkSize) - 1 || data.Length != Math.Min(total, chunkSize))
+                        range.To != Math.Min(total, firstSize) - 1)
                         throw new IOException("Server returned an invalid initial audio range.");
 
+                    int expected = (int)Math.Min(total, firstSize);
+                    data = await ReadLimitedAsync(resp.Content, expected, cancellationToken).ConfigureAwait(false);
+                    if (data.Length != expected) throw new IOException("Incomplete initial audio range.");
                     var format = AudioFormatDetector.DetectFromBytes(data.AsSpan(0, Math.Min(data.Length, 1 << 20)));
                     return new HttpStreamingMediaStream(
-                        urlProvider, httpClient, disposeClient, total, data, null, format, chunkSize);
+                        urlProvider, httpClient, disposeClient, total, data, null, format, chunkSize)
+                    {
+                        _validator = resp.Headers.ETag is { IsWeak: false, Tag: not "*" } tag ? tag : null
+                    };
                 }
 
-                if (resp.StatusCode != HttpStatusCode.OK || data.Length == 0)
+                if (resp.StatusCode != HttpStatusCode.OK) throw new IOException("Unexpected audio response.");
+                data = await ReadLimitedAsync(resp.Content, MaxUnseekableBytes, cancellationToken).ConfigureAwait(false);
+                if (data.Length == 0)
                     throw new IOException("Server returned no audio.");
 
                 // A server without Range support can still return a small file in memory.
@@ -237,8 +250,8 @@ namespace PersikMusic.Core.Audio
                 }
                 else
                 {
-                    long idx = pos / _chunkSize;
-                    int off = (int)(pos % _chunkSize);
+                    long idx = ChunkAt(pos);
+                    int off = (int)(pos - ChunkStart(idx));
 
                     byte[] chunk;
                     try
@@ -271,7 +284,7 @@ namespace PersikMusic.Core.Audio
             }
 
             if (total > 0 && _fullData == null)
-                SchedulePrefetch(lastPos / _chunkSize);
+                SchedulePrefetch(ChunkAt(lastPos - 1));
 
             return total;
         }
@@ -332,9 +345,9 @@ namespace PersikMusic.Core.Audio
 
         private async Task<byte[]> DownloadChunkAsync(long idx, CancellationToken ct)
         {
-            long start = idx * _chunkSize;
-            long end = Math.Min(start + _chunkSize - 1, _length - 1);
-            int expected = (int)(end - start + 1);
+            long start = ChunkStart(idx);
+            int expected = (int)Math.Min(idx == 0 ? FirstSize : _chunkSize, _length - start);
+            long end = start + expected - 1;
 
             try
             {
@@ -350,10 +363,16 @@ namespace PersikMusic.Core.Audio
                         string url = await _urlProvider(ct).ConfigureAwait(false);
                         using var req = CreateRangeRequest(url);
                         req.Headers.Range = new RangeHeaderValue(start, end);
+                        if (_validator != null) req.Headers.IfMatch.Add(_validator);
 
                         using var resp = await _httpClient.SendAsync(
                             req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                        if (resp.StatusCode == HttpStatusCode.PreconditionFailed ||
+                            (_validator != null && resp.Headers.ETag is { } actual && !_validator.Equals(actual)))
+                            throw new InvalidDataException("Audio object changed during playback.");
                         resp.EnsureSuccessStatusCode();
+                        if (resp.Content.Headers.ContentEncoding.Any(e => !e.Equals("identity", StringComparison.OrdinalIgnoreCase)))
+                            throw new InvalidDataException("Unexpected audio content encoding.");
 
                         if (resp.StatusCode != HttpStatusCode.PartialContent)
                             throw new IOException("Server ignored the Range request.");
@@ -382,6 +401,7 @@ namespace PersikMusic.Core.Audio
                     {
                         throw;
                     }
+                    catch (InvalidDataException) { throw; }
                     catch (UnauthorizedAccessException)
                     {
                         throw;
@@ -463,8 +483,8 @@ namespace PersikMusic.Core.Audio
         {
             if (_disposed) return;
 
-            long lastChunk = (_length - 1) / _chunkSize;
-            long to = Math.Min(currentChunk + PrefetchAhead, lastChunk);
+            long lastChunk = ChunkAt(_length - 1);
+            long to = Math.Min(currentChunk + (currentChunk == 0 && FirstSize < _chunkSize ? 1 : PrefetchAhead), lastChunk);
 
             lock (_lock)
             {
@@ -507,7 +527,7 @@ namespace PersikMusic.Core.Audio
         {
             lock (_lock)
             {
-                long current = _position / _chunkSize;
+                long current = ChunkAt(_position);
                 for (var node = _lruChunks.First; node != null;)
                 {
                     var next = node.Next;
@@ -523,7 +543,7 @@ namespace PersikMusic.Core.Audio
 
         private void EvictExcessChunks()
         {
-            long current = _position / _chunkSize;
+            long current = ChunkAt(_position);
 
             while (_chunkCache.Count > MaxChunksInRam)
             {

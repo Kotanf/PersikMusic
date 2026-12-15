@@ -11,7 +11,7 @@ namespace PersikMusic.WinUI3;
 
 public sealed partial class MainWindow
 {
-    private static readonly HttpClient ArtworkHttp = new(new HttpClientHandler { AllowAutoRedirect = false })
+    private static readonly HttpClient ArtworkHttp = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
     {
         Timeout = TimeSpan.FromSeconds(15)
     };
