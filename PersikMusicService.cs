@@ -54,7 +54,7 @@ namespace PersikMusic.Services
 
         private readonly SemaphoreSlim _metadataLock = new(1, 1);
 
-        private bool _lyricsLoaded;
+        private volatile bool _lyricsLoaded;
 
         private CancellationTokenSource? _playCts;
 
@@ -77,6 +77,8 @@ namespace PersikMusic.Services
             set => Volatile.Write(ref _fadeSeconds, TransitionProvider.ClampDuration(value));
         }
         public bool SmoothTransitions { get; set; }
+        public bool ActiveExclusive => _activeExclusive;
+        public long BufferedBytes => _activeMediaStream?.BufferedBytes ?? 0;
         public bool CanOverlap => SmoothTransitions && !_activeExclusive && !ExclusiveMode;
         public bool IsPaused => _output?.PlaybackState == PlaybackState.Paused;
         public bool IsTransitioning => !_retirement.IsCompleted;
@@ -416,6 +418,18 @@ namespace PersikMusic.Services
                 return 0;
             double current = reader.CurrentTime.TotalSeconds;
             return Math.Clamp(current / total * 100.0, 0, 100);
+        }
+
+        public async Task ClearPlaybackCacheAsync(CancellationToken token)
+        {
+            await _metadataLock.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                _lyricsLoaded = false;
+                _lyricsCache.Clear();
+            }
+            finally { _metadataLock.Release(); }
+            _activeMediaStream?.TrimHistory();
         }
 
         private async Task EnsureLyricsLoadedAsync(CancellationToken cancellationToken)

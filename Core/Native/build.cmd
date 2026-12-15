@@ -5,5 +5,5 @@ for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio
 if not defined vs exit /b 0
 call "%vs%\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 exit /b 1
-cl /nologo /O2 /MT /LD /EHsc /guard:cf "%~dp0Peaks.cpp" /link /OUT:PersikPeaks.dll /guard:cf /OPT:REF /OPT:ICF /INCREMENTAL:NO
+cl /nologo /O2 /MT /LD /EHsc /utf-8 /guard:cf "%~dp0Peaks.cpp" "%~dp0Taskbar.cpp" user32.lib comctl32.lib ole32.lib propsys.lib uuid.lib /link /OUT:PersikPeaks.dll /guard:cf /OPT:REF /OPT:ICF /INCREMENTAL:NO
 exit /b %errorlevel%

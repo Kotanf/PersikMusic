@@ -34,6 +34,46 @@ public sealed partial class MainWindow
         ShowNotice("Таймер сна поставил музыку на паузу.");
     }
 
+    private void PlayerWheel(object sender, PointerRoutedEventArgs args)
+    {
+        var pointer = args.GetCurrentPoint(PlayerBar).Properties;
+        if (!_ready || pointer.IsHorizontalMouseWheel || pointer.MouseWheelDelta == 0) return;
+        VolumeSlider.Value = Math.Clamp(VolumeSlider.Value + Math.Sign(pointer.MouseWheelDelta) * 4, 0, 100);
+        args.Handled = true;
+    }
+
+    private void LibraryKeys(object sender, KeyRoutedEventArgs args)
+    {
+        if (!_ready || _closed || args.Handled || args.Key is not (VirtualKey.M or VirtualKey.Space or
+            VirtualKey.Up or VirtualKey.Down or VirtualKey.Left or VirtualKey.Right)) return;
+        if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Count != 0) return;
+        for (var element = args.OriginalSource as DependencyObject; element != null;
+             element = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element))
+        {
+            if (element is TextBox or PasswordBox or RichEditBox or AutoSuggestBox or ComboBox) return;
+            if (args.Key == VirtualKey.Space && element is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase or Slider or ToggleSwitch) return;
+        }
+        static bool Down(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (Down(VirtualKey.Menu) || Down(VirtualKey.Shift) || Down(VirtualKey.LeftWindows) || Down(VirtualKey.RightWindows)) return;
+        bool ctrl = Down(VirtualKey.Control);
+        if (args.Key is VirtualKey.Space or VirtualKey.M)
+        {
+            if (ctrl) return;
+            args.Handled = true;
+            if (args.KeyStatus.WasKeyDown) return;
+            if (args.Key == VirtualKey.M) ToggleMute(sender, args);
+            else if (PlayButton.IsEnabled) PlayerCommand(1);
+        }
+        else if (ctrl)
+        {
+            args.Handled = true;
+            if (args.Key is VirtualKey.Up or VirtualKey.Down)
+                VolumeSlider.Value = Math.Clamp(VolumeSlider.Value + (args.Key == VirtualKey.Up ? 5 : -5), 0, 100);
+            else if (!args.KeyStatus.WasKeyDown) PlayerCommand(args.Key == VirtualKey.Left ? 0 : 2);
+        }
+    }
+
     private async void PlayerShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         if (_closed || !_ready || Root.XamlRoot == null ||
@@ -48,6 +88,9 @@ public sealed partial class MainWindow
                 break;
             case VirtualKey.P:
                 if (PlayButton.IsEnabled) PlayClicked(sender, new RoutedEventArgs());
+                break;
+            case VirtualKey.M when sender.Modifiers.HasFlag(VirtualKeyModifiers.Shift):
+                ToggleMute(sender, new RoutedEventArgs());
                 break;
             case VirtualKey.M:
                 ToggleMiniPlayer(sender, new RoutedEventArgs());

@@ -3,7 +3,7 @@
     <PeaksSource>$(MSBuildThisFileDirectory)</PeaksSource>
   </PropertyGroup>
   <Target Name="CompileStereoPeaks" Condition="'$(PeaksSource)' != '' and '$(NativePeaks)' != 'false' and Exists('$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe')"
-          Inputs="$(PeaksSource)Peaks.cpp;$(PeaksSource)build.cmd" Outputs="$(IntermediateOutputPath)native\PersikPeaks.dll">
+          Inputs="$(PeaksSource)Peaks.cpp;$(PeaksSource)Taskbar.cpp;$(PeaksSource)build.cmd" Outputs="$(IntermediateOutputPath)native\PersikPeaks.dll">
     <MakeDir Directories="$(IntermediateOutputPath)native" />
     <Exec WorkingDirectory="$(IntermediateOutputPath)native" Command="&quot;$(PeaksSource)build.cmd&quot;" />
   </Target>

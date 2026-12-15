@@ -108,6 +108,24 @@ namespace PersikMusic.Tests
         }
 
         [TestMethod]
+        public async Task TrimmingPastBlocksPreservesPositionAndCurrentAudio()
+        {
+            const int size = 65536;
+            var bytes = new byte[3 * size];
+            bytes[^2] = 15;
+            bytes[^1] = 42;
+            using var client = new HttpClient(new MockHttpHandler(bytes));
+            using var stream = await HttpStreamingMediaStream.CreateAsync(() => "https://audio.example/music", client, size);
+            stream.Position = bytes.Length - 2;
+            Assert.AreEqual(15, stream.ReadByte());
+            stream.TrimHistory();
+            Assert.AreEqual(1, stream.BufferUsage.Cached);
+            Assert.AreEqual(42, stream.ReadByte());
+            stream.Position = 0;
+            Assert.AreEqual(0, stream.ReadByte());
+        }
+
+        [TestMethod]
         public async Task CachedReadsDoNotAllocatePerCall()
         {
             const int size = 65536;

@@ -13,9 +13,6 @@ public static class AppSecrets
     public const string DefaultS3Bucket = "";
     public const string DefaultS3Endpoint = "";
     public const string DefaultS3Region = "";
-    public const string DefaultYandexAiApiKey = "";
-    public const string DefaultYandexAiFolderId = "";
-    public const string DefaultYandexAiPromptId = "";
     public const string DefaultS3BotId = "";
     public const string DefaultS3KmsKeyId = "";
 
@@ -30,9 +27,6 @@ public static class AppSecrets
     public static string S3Region => GetStorageValue("PERSIKMUSIC_S3_REGION", "Region", DefaultS3Region);
     public static bool UseAnonymousS3 => bool.TryParse(
         GetStorageValue("PERSIKMUSIC_S3_ANONYMOUS", "Anonymous", "false"), out bool enabled) && enabled;
-    public static string YandexAiApiKey => GetValue("PERSIKMUSIC_YANDEX_AI_API_KEY", DefaultYandexAiApiKey);
-    public static string YandexAiFolderId => GetValue("PERSIKMUSIC_YANDEX_AI_FOLDER_ID", DefaultYandexAiFolderId);
-    public static string YandexAiPromptId => GetValue("PERSIKMUSIC_YANDEX_AI_PROMPT_ID", DefaultYandexAiPromptId);
 
     private static string GetStorageValue(string environmentVariable, string settingName, string defaultValue)
     {

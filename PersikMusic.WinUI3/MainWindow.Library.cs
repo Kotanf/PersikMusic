@@ -88,6 +88,7 @@ public sealed partial class MainWindow
         CloudResourcePanel.Visibility = ShowWhen(resourceFolder != null);
         Tracks.Visibility = ShowWhen(resourceFolder == null);
         TrackListSummary.Visibility = ShowWhen(resourceFolder == null && (_page is "library" or "queue" or "wave"));
+        SortButton.IsEnabled = AlbumsButton.IsEnabled = resourceFolder == null;
         CollectionPicker.Visibility = ShowWhen(resourceFolder == null);
         ShuffleSelectionButton.IsEnabled = AppendSelectionButton.IsEnabled = false;
         if (resourceFolder != null)
@@ -125,6 +126,11 @@ public sealed partial class MainWindow
 
         string query = Search.Text.Trim();
         _visibleTracks = query.Length == 0 ? [.. source] : _recommendations.SmartSearch(query, source);
+        if (_page == "library")
+        {
+            LibraryView.Sort(_visibleTracks, _sortMode);
+            AlbumsButton.IsEnabled = _visibleTracks.Count > 0;
+        }
         ShuffleSelectionButton.IsEnabled = AppendSelectionButton.IsEnabled = _visibleTracks.Count > 0;
         SaveQueueButton.IsEnabled = ExportListButton.IsEnabled = _queue.Count > 0;
         ClearQueueButton.IsEnabled = _queue.Any(t => !IsActive(t));
@@ -343,6 +349,7 @@ public sealed partial class MainWindow
         favorite.Click += FavoriteClicked;
         actions.Items.Add(favorite);
         AddRatingMenu(actions, track);
+        AddAction("Разбор песни", AnalyzeTrack);
         AddAction("Скопировать название", CopyTrackTitle);
         if (!_sheetOpen)
         {

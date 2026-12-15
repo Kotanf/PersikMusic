@@ -40,6 +40,7 @@ public sealed partial class MainWindow : Window
         _launchFiles = launchFiles ?? [];
         InitializeComponent();
         HomeCloudFolders.ItemsSource = CloudFolders.Listed;
+        PlayerTasks.Attach(this);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(WindowTitleBar);
         AppWindow.Changed += (window, change) =>
@@ -63,6 +64,8 @@ public sealed partial class MainWindow : Window
         VolumeSlider.Value = float.IsFinite(_settings.DefaultVolume)
             ? Math.Clamp(_settings.DefaultVolume, 0, 1) * 100
             : 70;
+        RememberToggle.IsOn = _settings.RememberPosition;
+        UpdateMuteButton();
         ShuffleButton.IsChecked = _settings.Shuffle;
         RepeatButton.IsChecked = _settings.RepeatOne;
         MediaKeysToggle.IsOn = _settings.EnableSmtc;
@@ -179,6 +182,16 @@ public sealed partial class MainWindow : Window
 
         if (_audio?.HasDirectStorage == true)
             await LoadCloudAsync();
+        if (!_closed && _launchFiles.Count == 1 && PlayerTasks.CommandIndex(_launchFiles[0]) >= 0)
+            await StartOrResumeAsync();
+    }
+
+    internal void PlayerCommand(int command)
+    {
+        if (_closed || !_ready || _pending != null || _audio == null) return;
+        if (command == 1) PlayClicked(this, new RoutedEventArgs());
+        else if (command == 0) PreviousClicked(this, new RoutedEventArgs());
+        else if (command == 2) NextClicked(this, new RoutedEventArgs());
     }
 
     private async Task PlayAsync(SongItem track, IReadOnlyList<SongItem>? queue = null, bool restorePosition = false, bool completed = false)
@@ -221,6 +234,7 @@ public sealed partial class MainWindow : Window
                 return;
 
             _current = track;
+            if (audio.TotalTime > TimeSpan.Zero) track.DurationFormatted = FormatTime(audio.TotalTime);
             UpdateHeadphoneDetails();
             ResetPlaybackSample();
             if (restorePosition && _settings.RememberPosition &&
@@ -492,6 +506,7 @@ public sealed partial class MainWindow : Window
         if (!_ready)
             return;
 
+        UpdateMuteButton();
         _settings.DefaultVolume = (float)(args.NewValue / 100);
         _audio?.SetVolume(_settings.DefaultVolume);
     }
@@ -532,6 +547,7 @@ public sealed partial class MainWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         _closed = true;
+        PlayerTasks.Detach();
         Windows.Media.Devices.MediaDevice.DefaultAudioRenderDeviceChanged -= DefaultOutputChanged;
         _timer.Stop();
         _fadeSave.Stop();

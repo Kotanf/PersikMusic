@@ -489,7 +489,38 @@ namespace PersikMusic.Core.Audio
             }
         }
 
-        // Вызывать только под _lock.
+        internal long BufferedBytes
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    if (_fullData != null) return _fullData.LongLength;
+                    long size = 0;
+                    foreach (var block in _chunkCache.Values) size += block.Length;
+                    return size;
+                }
+            }
+        }
+
+        internal void TrimHistory()
+        {
+            lock (_lock)
+            {
+                long current = _position / _chunkSize;
+                for (var node = _lruChunks.First; node != null;)
+                {
+                    var next = node.Next;
+                    if (node.Value < current || node.Value > current + PrefetchAhead)
+                    {
+                        _chunkCache.Remove(node.Value);
+                        _lruChunks.Remove(node);
+                    }
+                    node = next;
+                }
+            }
+        }
+
         private void EvictExcessChunks()
         {
             long current = _position / _chunkSize;

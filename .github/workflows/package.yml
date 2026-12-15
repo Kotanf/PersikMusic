@@ -44,6 +44,9 @@ jobs:
           if ((Get-Item "$out/PersikMusic.WinUI3.exe").VersionInfo.FileVersion -ne $env:VERSION) { throw "Incorrect binary version" }
           if (!(Test-Path "$out/PersikMusic.WinUI3.pri")) { throw "Missing resources" }
           if ((Get-Content "$out/appsettings.json" -Raw).Trim() -ne '{}') { throw "Unexpected configuration" }
+          foreach ($file in 'PersikPeaks.dll','MeltySynth.dll') {
+            if (!(Test-Path "$out/$file")) { throw "Missing $file" }
+          }
           $zip = "$out.zip"
           [IO.Compression.ZipFile]::CreateFromDirectory($out, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
           $hash = (Get-FileHash $zip).Hash.ToLowerInvariant()
