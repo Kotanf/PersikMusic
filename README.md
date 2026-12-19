@@ -1,8 +1,8 @@
-[![Персик Музыка 10.0.1010.8](docs/assets/mix.svg)](https://github.com/Kotanf/PersikMusic/releases/tag/v10.0.1010.8)
+[![Персик Музыка 10.0.1010.9](docs/assets/mix.svg)](https://github.com/Kotanf/PersikMusic/releases/tag/v10.0.1010.9)
 
 # Персик Музыка
 
-**[Скачать для Windows 11 x64](https://github.com/Kotanf/PersikMusic/releases/download/v10.0.1010.8/PersikMusic-10.0.1010.8-win-x64.zip)** · [Страница проекта](https://kotanf.github.io/PersikMusic/) · [Сборка и настройка](GETTING_STARTED.md)
+**[Скачать для Windows 11 x64](https://github.com/Kotanf/PersikMusic/releases/download/v10.0.1010.9/PersikMusic-10.0.1010.9-win-x64.zip)** · [Страница проекта](https://kotanf.github.io/PersikMusic/) · [Сборка и настройка](GETTING_STARTED.md)
 
 Распакуйте архив целиком и запустите `PersikMusic.WinUI3.exe`. В медиатеке можно добавить папку с компьютера или подключить собственное хранилище S3. Публичная сборка не содержит ключей и настроек командного облака.
 
