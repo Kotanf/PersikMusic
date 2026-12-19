@@ -15,8 +15,12 @@ internal sealed class TeamCloudClient
     };
     private readonly Uri _baseUrl;
     private volatile string? _token;
+    private readonly object _sessionLock = new();
+    private long _signInVersion;
+    private readonly HttpClient _client;
 
-    private TeamCloudClient(Uri baseUrl) => _baseUrl = baseUrl;
+    internal TeamCloudClient(Uri baseUrl, HttpClient? client = null) =>
+        (_baseUrl, _client) = (baseUrl, client ?? Http);
 
     public bool IsSignedIn => _token != null;
 
@@ -34,21 +38,36 @@ internal sealed class TeamCloudClient
 
     public async Task SignInAsync(string username, string password, CancellationToken token)
     {
+        long version;
+        lock (_sessionLock) version = ++_signInVersion;
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_baseUrl, "api/auth/login"))
         {
             Content = JsonContent.Create(new { username, password })
         };
-        using var response = await Http.SendAsync(request, token).ConfigureAwait(false);
+        using var response = await _client.SendAsync(request, token).ConfigureAwait(false);
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
             throw new UnauthorizedAccessException("Доступ к облаку для этого аккаунта не подтверждён.");
         response.EnsureSuccessStatusCode();
         var result = await response.Content.ReadFromJsonAsync<SignInResult>(cancellationToken: token).ConfigureAwait(false);
-        _token = result?.AccessToken is { Length: > 0 } accessToken
+        var validated = result?.AccessToken is { Length: > 0 } accessToken
             ? accessToken
             : throw new InvalidDataException("Сервер не вернул токен.");
+        lock (_sessionLock)
+        {
+            token.ThrowIfCancellationRequested();
+            if (version != _signInVersion) throw new OperationCanceledException("Облачная сессия изменилась.");
+            _token = validated;
+        }
     }
 
-    public void SignOut() => _token = null;
+    public void SignOut()
+    {
+        lock (_sessionLock)
+        {
+            _signInVersion++;
+            _token = null;
+        }
+    }
 
     public async Task<List<SongItem>> GetCatalogAsync(CancellationToken token)
     {
@@ -82,7 +101,7 @@ internal sealed class TeamCloudClient
                         .ConfigureAwait(false);
 
                 if (cached == null || !Uri.TryCreate(cached.Url, UriKind.Absolute, out var address) ||
-                    address.Scheme != Uri.UriSchemeHttps)
+                    address.Scheme != Uri.UriSchemeHttps || address.UserInfo.Length != 0 || address.Fragment.Length != 0)
                     throw new InvalidDataException("Сервер не вернул ссылку HTTPS.");
                 return address.AbsoluteUri;
             }
@@ -143,7 +162,7 @@ internal sealed class TeamCloudClient
         EnsureCurrentSession(accessToken);
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUrl, relativeUrl));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        using var response = await Http.SendAsync(request, token).ConfigureAwait(false);
+        using var response = await _client.SendAsync(request, token).ConfigureAwait(false);
         EnsureCurrentSession(accessToken);
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {

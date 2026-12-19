@@ -1,3 +1,4 @@
+using PersikMusic.Models;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -45,13 +46,38 @@ public sealed partial class MainWindow
         _countedPlay = false;
     }
 
-    private void OpenRecap(object sender, RoutedEventArgs args) => Navigation.SelectedItem = RecapItem;
+    private void OpenRecap(object sender, RoutedEventArgs args)
+    {
+        Navigation.SelectedItem = RecapItem;
+        RecapYear.SelectedItem = 2026;
+    }
+
+    private List<SongItem> RecapSongs(int year) =>
+        YearRecap.Create(_listening.GetYear(StatsProfile, year)).Available(RecommendationCatalog);
+
+    private async void PlayRecap(object sender, RoutedEventArgs args)
+    {
+        if (RecapYear.SelectedItem is not int year) return;
+        var songs = RecapSongs(year);
+        if (songs.Count == 0)
+        {
+            ShowNotice("Откройте папку с музыкой или подключите облако, чтобы включить подборку.");
+            return;
+        }
+        await PlayAsync(songs[0], songs);
+    }
+
+    private async void SaveRecap(object sender, RoutedEventArgs args)
+    {
+        if (RecapYear.SelectedItem is int year)
+            await SaveSelectionAsync($"Мой RECAP {year}", RecapSongs(year));
+    }
 
     private void RefreshYears()
     {
         int now = DateTime.Now.Year;
         int selected = RecapYear.SelectedItem is int year ? year : now;
-        var years = _listening.GetYears(StatsProfile).Append(now).Distinct().OrderDescending().ToList();
+        var years = _listening.GetYears(StatsProfile).Append(now).Append(2026).Distinct().OrderDescending().ToList();
         if (RecapYear.ItemsSource is IEnumerable<int> current && current.SequenceEqual(years))
         {
             ShowYear(selected);
@@ -71,18 +97,31 @@ public sealed partial class MainWindow
     private void ShowYear(int year)
     {
         var entries = _listening.GetYear(StatsProfile, year);
+        var recap = YearRecap.Create(entries);
+        RecapHeading.Text = $"RECAP {year}";
+        RecapBody.Visibility = ShowWhen(entries.Count != 0);
+        RecapEmpty.Text = $"За {year} год в этом профиле пока нет прослушиваний. Итоги строятся по истории на этом компьютере.";
+        HistoryWarning.Visibility = ShowWhen(_listening.ReadError);
+        if (entries.Count != 0)
+        {
+            var culture = CultureInfo.GetCultureInfo("ru-RU");
+            RecapHighlights.Text = $"Самый музыкальный день — {recap.PeakDay.ToString("d MMMM", culture)} · {DisplayHours(recap.PeakSeconds)}";
+            RecapStreak.Text = $"Дней подряд · {recap.LongestStreak}     Исполнителей · {recap.ArtistCount}";
+        }
         ListeningTime.Text = DisplayHours(entries.Sum(item => item.Seconds));
         TrackCount.Text = entries.Select(item => item.TrackId).Distinct(IdComparer).Count().ToString("N0");
-        PlayCount.Text = entries.Sum(item => item.Plays).ToString("N0");
+        PlayCount.Text = entries.Sum(item => (long)item.Plays).ToString("N0");
         ActiveDays.Text = entries.Select(item => item.Day).Distinct().Count().ToString("N0");
         RecapEmpty.Visibility = ShowWhen(entries.Count == 0);
         ExportStats.IsEnabled = entries.Count > 0;
-        var tracks = entries.GroupBy(item => item.TrackId, IdComparer)
-            .Select(group => (Title: $"{group.First().Title} · {group.First().Artist}", Time: group.Sum(item => item.Seconds)));
-        var artists = entries.GroupBy(item => item.Artist, StringComparer.CurrentCultureIgnoreCase)
+        var tracks = entries.ToLookup(item => item.TrackId, IdComparer);
+        var artists = entries.Where(e => !string.IsNullOrWhiteSpace(e.Artist)).GroupBy(item => item.Artist.Trim(), StringComparer.OrdinalIgnoreCase)
             .Select(group => (Title: group.Key, Time: group.Sum(item => item.Seconds)));
-        TopTracks.ItemsSource = tracks.OrderByDescending(item => item.Time).Take(5)
-            .Select(item => $"{item.Title} ({DisplayHours(item.Time)})").ToList();
+        TopTracks.ItemsSource = recap.Ranking.Take(5).Select((id, i) =>
+        {
+            var track = tracks[id].First();
+            return $"{i + 1}. {track.Title} · {track.Artist} ({DisplayHours(tracks[id].Sum(e => e.Seconds))})";
+        }).ToList();
         TopArtists.ItemsSource = artists.OrderByDescending(item => item.Time).Take(5)
             .Select(item => $"{item.Title} ({DisplayHours(item.Time)})").ToList();
 
@@ -123,14 +162,15 @@ public sealed partial class MainWindow
 
         try
         {
+            string profile = StatsProfile;
             var picker = new FileSavePicker(AppWindow.Id) { SuggestedFileName = $"Persik Music {year}" };
             picker.FileTypeChoices.Add("CSV", [".csv"]);
             var result = await picker.PickSaveFileAsync();
-            if (_closed || result == null)
+            if (_closed || result == null || profile != StatsProfile)
                 return;
 
-            var rows = _listening.GetYear(StatsProfile, year).Select(item =>
-                $"{item.Day:yyyy-MM-dd},{Csv(item.Title)},{Csv(item.Artist)},{(int)item.Seconds},{item.Plays}");
+            var rows = _listening.GetYear(profile, year).Select(item =>
+                $"{item.Day:yyyy-MM-dd},{YearRecap.Csv(item.Title)},{YearRecap.Csv(item.Artist)},{(int)item.Seconds},{item.Plays}").ToArray();
             await File.WriteAllLinesAsync(result.Path,
                 rows.Prepend("date,track,artist,seconds,qualified_plays"), new UTF8Encoding(true), _lifetime.Token);
             ShowNotice("Статистика сохранена.", InfoBarSeverity.Success);
@@ -143,11 +183,4 @@ public sealed partial class MainWindow
         }
     }
 
-    private static string Csv(string value)
-    {
-        if (value.TrimStart().StartsWith('=') || value.TrimStart().StartsWith('+') ||
-            value.TrimStart().StartsWith('-') || value.TrimStart().StartsWith('@'))
-            value = "'" + value;
-        return "\"" + value.Replace("\"", "\"\"") + "\"";
-    }
 }

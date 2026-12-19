@@ -4,14 +4,18 @@ namespace PersikMusic.WinUI3;
 
 internal sealed class ListeningHistory
 {
-    private readonly string _path = Path.Combine(
+    private readonly string _path;
+    private static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "PersikMusic", "listening-history.json");
     private readonly Dictionary<(string Profile, DateOnly Day, string TrackId), ListeningEntry> _entries = [];
     private bool _dirty;
+    private bool _readError;
+    public bool ReadError => _readError;
 
-    public ListeningHistory()
+    public ListeningHistory(string? path = null)
     {
+        _path = path ?? DefaultPath;
         try
         {
             if (!File.Exists(_path))
@@ -19,16 +23,25 @@ internal sealed class ListeningHistory
 
             using var stream = File.OpenRead(_path);
             foreach (var entry in JsonSerializer.Deserialize<List<ListeningEntry>>(stream) ?? [])
+            {
+                if (entry == null || string.IsNullOrWhiteSpace(entry.Profile) ||
+                    string.IsNullOrWhiteSpace(entry.TrackId) || entry.Title == null || entry.Artist == null ||
+                    entry.Day == default || !double.IsFinite(entry.Seconds) || entry.Seconds is <= 0 or > 90000 ||
+                    entry.Plays is < 0 or > 90000) continue;
                 _entries[(entry.Profile, entry.Day, entry.TrackId)] = entry;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
+            // Keep the original file if decoding failed. Never replace unreadable history.
+            _readError = true;
             System.Diagnostics.Trace.TraceError(ex.Message);
         }
     }
 
     public void Record(string profile, DateOnly day, string trackId, string title, string artist, double seconds, bool qualifiedPlay)
     {
+        if (!double.IsFinite(seconds) || seconds <= 0) return;
         var key = (profile, day, trackId);
         if (!_entries.TryGetValue(key, out var entry))
         {
@@ -54,7 +67,7 @@ internal sealed class ListeningHistory
 
     public void Save()
     {
-        if (!_dirty)
+        if (!_dirty || _readError)
             return;
 
         string pending = _path + $".{Guid.NewGuid():N}.tmp";
@@ -62,7 +75,7 @@ internal sealed class ListeningHistory
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             using (var stream = File.Create(pending))
-                JsonSerializer.Serialize(stream, _entries.Values.ToList());
+                JsonSerializer.Serialize(stream, _entries.Values);
             File.Move(pending, _path, overwrite: true);
             _dirty = false;
         }

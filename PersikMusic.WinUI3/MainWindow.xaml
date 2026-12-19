@@ -314,7 +314,7 @@
                                 </Grid>
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <Button Content="Плейлисты" Click="OpenHomePlaylists" />
-                                    <Button Content="Итоги года" Click="OpenRecap" />
+                                    <Button Content="Мой RECAP 2026" Click="OpenRecap" />
                                 </StackPanel>
                                 <TextBlock Text="Папки S3" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -355,32 +355,44 @@
 
                     <ScrollViewer x:Name="Recap" Grid.RowSpan="3" Visibility="Collapsed">
                         <StackPanel Spacing="16" Padding="0,0,8,16" MaxWidth="720" HorizontalAlignment="Left">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <ComboBox x:Name="RecapYear" MinWidth="110" AutomationProperties.Name="Год" SelectionChanged="RecapYearChanged" />
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock x:Name="RecapHeading" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center" />
+                                <ComboBox x:Name="RecapYear" MinWidth="100" AutomationProperties.Name="Год" SelectionChanged="RecapYearChanged" />
+                            </StackPanel>
+                            <TextBlock x:Name="HistoryWarning" Visibility="Collapsed" TextWrapping="Wrap"
+                                       Text="Не удалось прочитать историю. Исходный файл сохранён. Новые итоги доступны только до закрытия приложения." />
+                            <TextBlock x:Name="RecapEmpty" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <StackPanel x:Name="RecapBody" Spacing="14" Visibility="Collapsed">
+                                <TextBlock x:Name="RecapHighlights" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="RecapStreak" TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button x:Name="RecapPlayButton" Content="Слушать топ" Style="{StaticResource AccentButtonStyle}" Click="PlayRecap" />
+                                    <Button Content="Сохранить плейлист" Click="SaveRecap" />
+                                </StackPanel>
+                                <TextBlock Text="До 50 доступных треков по времени прослушивания на этом компьютере." TextWrapping="Wrap"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8" MinWidth="200">
+                                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="12">
+                                        <StackPanel><TextBlock Text="Время" /><TextBlock x:Name="ListeningTime" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" /></StackPanel>
+                                    </Border>
+                                    <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="12">
+                                        <StackPanel><TextBlock Text="Треки" /><TextBlock x:Name="TrackCount" Style="{StaticResource SubtitleTextBlockStyle}" /></StackPanel>
+                                    </Border>
+                                    <Border Grid.Row="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="12">
+                                        <StackPanel><TextBlock Text="Прослушивания" TextWrapping="Wrap" /><TextBlock x:Name="PlayCount" Style="{StaticResource SubtitleTextBlockStyle}" /></StackPanel>
+                                    </Border>
+                                    <Border Grid.Row="1" Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="12">
+                                        <StackPanel><TextBlock Text="Активные дни" TextWrapping="Wrap" /><TextBlock x:Name="ActiveDays" Style="{StaticResource SubtitleTextBlockStyle}" /></StackPanel>
+                                    </Border>
+                                </Grid>
+                                <TextBlock Text="Топ треков" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <ItemsControl x:Name="TopTracks" />
+                                <TextBlock Text="Топ исполнителей" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <ItemsControl x:Name="TopArtists" />
+                                <TextBlock Text="Время по месяцам" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <StackPanel x:Name="MonthBars" Spacing="6" />
                                 <Button x:Name="ExportStats" Content="Экспорт CSV" Click="ExportYear" />
                             </StackPanel>
-                            <TextBlock x:Name="RecapEmpty" Text="Прослушивания появятся здесь после воспроизведения музыки в этой версии приложения."
-                                       TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8" MinWidth="200">
-                                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="12">
-                                    <StackPanel><TextBlock Text="Время" /><TextBlock x:Name="ListeningTime" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" /></StackPanel>
-                                </Border>
-                                <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="12">
-                                    <StackPanel><TextBlock Text="Треки" /><TextBlock x:Name="TrackCount" Style="{StaticResource SubtitleTextBlockStyle}" /></StackPanel>
-                                </Border>
-                                <Border Grid.Row="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="12">
-                                    <StackPanel><TextBlock Text="Прослушивания" TextWrapping="Wrap" /><TextBlock x:Name="PlayCount" Style="{StaticResource SubtitleTextBlockStyle}" /></StackPanel>
-                                </Border>
-                                <Border Grid.Row="1" Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="8" Padding="12">
-                                    <StackPanel><TextBlock Text="Активные дни" TextWrapping="Wrap" /><TextBlock x:Name="ActiveDays" Style="{StaticResource SubtitleTextBlockStyle}" /></StackPanel>
-                                </Border>
-                            </Grid>
-                            <TextBlock Text="Топ треков" Style="{StaticResource SubtitleTextBlockStyle}" />
-                            <ItemsControl x:Name="TopTracks" />
-                            <TextBlock Text="Топ исполнителей" Style="{StaticResource SubtitleTextBlockStyle}" />
-                            <ItemsControl x:Name="TopArtists" />
-                            <TextBlock Text="Время по месяцам" Style="{StaticResource SubtitleTextBlockStyle}" />
-                            <StackPanel x:Name="MonthBars" Spacing="6" />
                         </StackPanel>
                     </ScrollViewer>
 

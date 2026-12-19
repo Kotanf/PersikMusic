@@ -13,6 +13,7 @@ public sealed partial class MainWindow
 
     private async Task RefreshProfileAsync()
     {
+        ResetPlaybackSample();
         ResetDj();
         _assistantRequest?.Cancel();
         _assistantSelection.Clear();
